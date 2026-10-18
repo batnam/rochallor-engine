@@ -2,7 +2,7 @@ module go-rochallor-worker
 
 go 1.27.1
 
-require github.com/batnam/rochallor-engine/workflow-sdk-go v1.0.0
+require github.com/batnam/rochallor-engine/workflow-sdk-go v1.2.0
 
 require (
 	github.com/beorn7/perks v1.0.1 // indirect

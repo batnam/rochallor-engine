@@ -4,13 +4,13 @@
 
 | Tool | Version | Purpose |
 |------|---------|---------|
-| Go | 1.22+ | Build the engine and Go SDK |
+| Go | 1.27.1 | Build the engine and Go SDK |
 | Docker + Docker Compose | 24+ | Run PostgreSQL |
 | protoc | 3.21+ | Regenerate gRPC/proto code |
 | protoc-gen-go | latest | Go proto plugin |
 | protoc-gen-go-grpc | latest | Go gRPC plugin |
 | Python | 3.10+ | Python SDK |
-| Node.js | 20+ | Node/TypeScript SDK |
+| Node.js | 24+ | Node/TypeScript SDK |
 | Java | 21+ | Java SDK |
 | Gradle | 8+ (wrapper included) | Java SDK build |
 
@@ -93,31 +93,33 @@ make run
 
 ### 4. Install the SDK
 
+The commands below use the [current release versions](release.md#latest-released-versions).
+
 #### Python
 
 ```bash
-pip install rochallor-sdk
+pip install rochallor-sdk==1.1.0
 ```
 
-> Python SDK supports **REST only**.
+> Python SDK supports **REST and gRPC** transports.
 
 #### Go
 
 ```bash
-go get github.com/batnam/rochallor-engine/workflow-sdk-go@latest
+go get github.com/batnam/rochallor-engine/workflow-sdk-go@v1.2.0
 ```
 
 #### Node / TypeScript
 
 ```bash
-npm install rochallor-workflow-sdk-node
+npm install rochallor-workflow-sdk-node@1.1.0
 ```
 
 #### Java (Maven Central)
 
 ```kotlin
 dependencies {
-    implementation("io.github.batnam:workflow-sdk-java:1.0.0")
+    implementation("io.github.batnam:workflow-sdk-java:1.1.0")
 }
 ```
 

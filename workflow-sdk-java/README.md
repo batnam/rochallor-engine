@@ -1,6 +1,8 @@
 # Java SDK
 
-**Candidate coordinates**: `io.github.batnam:workflow-sdk-java:1.0.2` (not published yet)
+**Published coordinates**: `io.github.batnam:workflow-sdk-java:1.1.0`
+
+**Latest release**: [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.0) (2026-10-12).
 
 ## Key types
 
@@ -263,7 +265,7 @@ Plaintext brokers should be restricted to local dev (`docker compose`) — never
 
 Polling claims only free `parallelism` slots. Each slot includes the handler and its pending callback; an active handler keeps the slot even after lease expiry. `Job.lockExpiresAt` is an optional `Instant` mapped by REST/gRPC. Existing constructors and EngineClient methods remain compatible. Jobs without lease metadata receive one bounded callback attempt.
 
-The runner snapshots success variables or failure reason/retryability. Callback transport errors never become handler failures. Attempts use a 5-second timeout, exponential backoff from 100 ms (±20% jitter, capped at 30 seconds), bounded by shutdown and the polling lease. `CallDeadline.timeout()` exposes the current budget to custom clients without adding abstract methods; custom implementations must honor timeout/interruption. Direct built-in client calls default to 30 seconds. No heartbeat is enabled.
+The runner snapshots success variables or failure reason/retryability. Callback transport errors never become handler failures. Attempts use a 5-second timeout, exponential backoff from 100 ms (±20% jitter, capped at 30 seconds), bounded by shutdown and the polling lease. `CallDeadline.timeout()` exposes the current budget to custom clients without adding abstract methods; custom implementations must honor timeout/interruption. Direct built-in client calls default to 30 seconds. Heartbeat is off by default (see optional polling heartbeat below).
 
 `stop(timeoutSeconds)` stops polling/retrying, joins the poll thread, then drains handlers within the remaining timeout before interrupting them. Interruption cannot undo arbitrary side effects. Keep handlers shorter than the baseline 30-second lease and use business idempotency keys. Old callbacks after lease replacement do not advance the workflow.
 
@@ -282,7 +284,7 @@ The tag workflow depends on verification, restores the verified JAR/POM/module m
 ## Optional polling heartbeat (1.1.0)
 
 Heartbeat is off in existing constructors. Enable it only after all engine
-replicas implement `ExtendJobLease` (engine candidate v1.2.0 / R15):
+replicas implement `ExtendJobLease` (engine v1.2.0 or later):
 
 ```java
 var options = new Runner.LeaseOptions(true, 30, java.time.Duration.ofSeconds(10));

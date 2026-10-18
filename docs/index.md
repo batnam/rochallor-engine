@@ -24,6 +24,7 @@ running engine when you are ready to upload them.
 
 | | |
 |---|---|
+| [Latest releases](release.md#latest-released-versions) | Current engine and SDK versions |
 | [Getting Started](getting-started.md) | Install prerequisites, run the engine locally |
 | [Workflow Modeller](modeller.md) | Use the web or desktop editor, save files, and connect to the engine |
 | [Architecture](architecture.md) | How the engine works internally |

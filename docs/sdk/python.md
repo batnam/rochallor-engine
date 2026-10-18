@@ -2,6 +2,8 @@
 
 **Package**: `rochallor-sdk` ([PyPI](https://pypi.org/project/rochallor-sdk/))
 
+**Latest release**: [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-python-v1.1.0) (2026-10-12).
+
 ## Key types
 
 | Module | Type | Purpose |
@@ -274,13 +276,13 @@ The engine's `complete_job` / `fail_job` calls are already idempotent — a seco
 
 Polls request only free capacity after pruning completed futures. A claimed job holds its slot through handler execution and callback acknowledgement; the executor does not queue additional leased jobs. The handler result or failure reason/retryability is snapshotted and retried independently of the handler. Completion transport errors never become business failures.
 
-REST and gRPC preserve `lockExpiresAt`. Retry backoff starts at 100 ms with ±20% jitter and a 30-second cap, bounded by the existing lease and shutdown event. Built-in transports use at most 5-second I/O timeouts (or the remaining lease, if shorter); HTTP timeouts apply per I/O phase. There is no heartbeat. Expired/invalid lease metadata prevents dispatch; absent metadata from a legacy custom client permits one callback attempt. Client method signatures are unchanged; custom implementations must provide bounded I/O themselves.
+REST and gRPC preserve `lockExpiresAt`. Retry backoff starts at 100 ms with ±20% jitter and a 30-second cap, bounded by the existing lease and shutdown event. Built-in transports use at most 5-second I/O timeouts (or the remaining lease, if shorter); HTTP timeouts apply per I/O phase. Heartbeat is off by default; SDK 1.1.0 supports optional polling heartbeat (see below). Expired/invalid lease metadata prevents dispatch; absent metadata from a legacy custom client permits one callback attempt. Client method signatures are unchanged; custom implementations must provide bounded I/O themselves.
 
 Shutdown stops claiming/retrying and bounds drain by `shutdown_timeout`; it raises if threads remain. Python cannot forcibly cancel arbitrary handler side effects: a handler still running after expiry retains its slot until it returns, then sends no stale callback. Keep external side effects idempotent and normally finish within the baseline 30-second lease.
 
 Monitor `workflow_sdk_callback_pending`, `workflow_sdk_callback_retries_total`, `workflow_sdk_callback_oldest_pending_seconds`, and `workflow_sdk_callback_rejected_total`, using finite `dispatch` and `callback` labels. Job IDs are logged. Rising pending age calls for checking transport/engine health and authorization; permanent HTTP 4xx (except 408/429) and permanent gRPC statuses stop callback delivery and leave recovery to the lease. Canary a drained worker group and inspect actual workflow outcomes. Rollback pins the previous build and may restore polling callback/claim defects.
 
-R06/R07 address polling and Kafka callback recovery. Heartbeat for long handlers remains a later release.
+SDK 1.1.0 includes polling and Kafka callback recovery, plus optional polling heartbeat for long handlers on engine v1.2.0 or later.
 
 Package verification: `python -m pytest`, then `python scripts/verify-package.py`. It builds wheel and sdist, checks fresh external consumers, and rejects a deliberately broken distribution. E2E installs the checksummed wheel; publishing downloads those same verified bytes and never rebuilds.
 
@@ -297,7 +299,7 @@ Malformed protobuf/empty job IDs and permanent callback rejection stop the runne
 ## Optional polling heartbeat (1.1.0)
 
 Heartbeat is off by default. Enable only after every engine replica supports
-`ExtendJobLease` (engine candidate v1.2.0 / R15):
+`ExtendJobLease` (engine v1.2.0 or later):
 
 ```python
 runner = Runner(client, registry, "worker-1", parallelism=16,

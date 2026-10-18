@@ -2,6 +2,8 @@
 
 Module: `github.com/batnam/rochallor-engine/workflow-sdk-go`. See the [Go SDK guide](../docs/sdk/go.md) for polling, REST/gRPC, handler and configuration examples.
 
+**Latest release**: [1.2.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-go-v1.2.0) (2026-10-12).
+
 ```sh
 go get github.com/batnam/rochallor-engine/workflow-sdk-go
 ```
@@ -86,10 +88,10 @@ The runner snapshots the result or failure and retries that callback with 5-seco
 
 Use the callback metrics above with `dispatch="polling"`; watch pending age, lease recoveries and handler duration against the 30-second baseline lease. If pending age rises, check transport health/authorization before increasing concurrency. Drain and canary a worker group, then verify workflow outcomes. Rollback pins the prior worker build; it may restore A6/A7. Fault E2E now covers polling callback loss, full capacity, lease replacement/stale callbacks and shutdown on both transports. No heartbeat or engine/schema change is required.
 
-### Optional polling heartbeat (v1.2.0 candidate)
+### Optional polling heartbeat (v1.2.0)
 
 Heartbeat is off by default. Upgrade every engine replica to the version that
-supports `ExtendJobLease` / `/v1/jobs/{id}/heartbeat` before enabling it.
+supports `ExtendJobLease` / `/v1/jobs/{id}/heartbeat` (v1.2.0 or later) before enabling it.
 
 ```go
 r := runner.New(runner.Config{

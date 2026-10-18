@@ -575,7 +575,7 @@ python3 workflow-engine/test/operations/run.py --output=testresults/operations
 This command creates its own disposable DB/broker and native engine, tests DB and
 broker outages plus migration success/failure, and cleans only its own resources.
 
-### Polling lease and heartbeat contract (engine v1.2.0 candidate)
+### Polling lease and heartbeat contract (engine v1.2.0)
 
 REST `leaseSeconds` and protobuf `lease_seconds` default to 30 seconds when
 omitted/zero; explicit durations must be 5–3600. Invalid values return HTTP 400 /

@@ -2,6 +2,8 @@
 
 **Package**: `rochallor-workflow-sdk-node` ([npm](https://www.npmjs.com/package/rochallor-workflow-sdk-node))
 
+**Latest release**: [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-node-v1.1.0) (2026-10-12).
+
 ## Install and import
 
 Requires **Node.js 24+**. The package emits ESM JavaScript and TypeScript declarations. Use `"type": "module"` in your application and `module` / `moduleResolution: "NodeNext"` when compiling TypeScript.
@@ -281,7 +283,7 @@ The Node worker installs the checksummed tarball. CI prepares it once, runs all 
 ## Optional polling heartbeat (1.1.0)
 
 Heartbeat is off by default. After every engine replica supports `ExtendJobLease`
-(engine candidate v1.2.0 / R15), enable it per runner:
+(engine v1.2.0 or later), enable it per runner:
 
 ```ts
 const runner = new Runner(client, registry, {

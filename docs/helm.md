@@ -201,7 +201,7 @@ helm upgrade rochallor oci://ghcr.io/batnam/charts/rochallor --version <new-vers
   --set migrations.enabled=true
 ```
 
-The `pre-upgrade` hook runs `/engine -migrate-only` and reports the process exit code. It exits after applying migrations without starting HTTP/gRPC servers, Kafka consumers or sweepers. Once the hook Job succeeds, Helm proceeds with the Deployment rollout. Use an engine image that supports this command, as described in the [candidate compatibility guidance](#readiness-engine-version-and-migration-hooks-chart-020-candidate).
+The `pre-upgrade` hook runs `/engine -migrate-only` and reports the process exit code. It exits after applying migrations without starting HTTP/gRPC servers, Kafka consumers or sweepers. Once the hook Job succeeds, Helm proceeds with the Deployment rollout. Use an engine image that supports this command, as described in the [compatibility guidance](#readiness-engine-version-and-migration-hooks-chart-020).
 
 ---
 
@@ -292,7 +292,7 @@ spec:
   source:
     repoURL: oci://ghcr.io/batnam/charts
     chart: rochallor
-    targetRevision: "1.0.0"
+    targetRevision: "0.2.0"
     helm:
       valueFiles:
         - values-kafka.yaml
@@ -303,11 +303,12 @@ spec:
           value: rochallor-kafka
 ```
 
-## Readiness, engine version and migration hooks (chart 0.2.0 candidate)
+## Readiness, engine version and migration hooks (chart 0.2.0)
 
-Chart and engine versions are independent. `Chart.appVersion` pins `v1.2.0`, the
-candidate engine providing `/readyz` and `-migrate-only`; publish that verified
-engine before publishing this chart. A Helm tag changes only the chart version.
+Chart and engine versions are independent. Released chart `0.2.0` pins engine
+`v1.2.0` through `Chart.appVersion`, providing `/readyz` and `-migrate-only`.
+Both were released on 2026-10-12; see [latest released versions](release.md#latest-released-versions).
+A Helm tag changes only the chart version.
 `image.tag` overrides the engine tag for an explicitly tested pair. Do not point
 this chart at an older engine lacking those capabilities.
 

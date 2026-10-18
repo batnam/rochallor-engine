@@ -2,6 +2,27 @@
 
 This repo is a monorepo with **nine independently releasable components**, each shipped to a component-specific registry destination. To avoid forced version coupling, the CI publish workflows are split per component and triggered by **component-prefixed git tags**: pushing a tag publishes only that component's artifact.
 
+## Latest released versions
+
+Verified on **2026-10-18** against the component-specific GitHub Releases and,
+for SDKs, npm, PyPI, Maven Central and the Go module proxy. All versions below
+were released on **2026-10-12**. Components have independent version streams;
+use their prefixed releases rather than GitHub's single repository-wide
+“latest” pointer or development manifest versions.
+
+| Component | Latest release | Published artifact |
+|-----------|----------------|--------------------|
+| Engine | [1.2.0](https://github.com/batnam/rochallor-engine/releases/tag/engine-v1.2.0) | `ghcr.io/batnam/rochallor-engine:v1.2.0` |
+| Go SDK | [1.2.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-go-v1.2.0) | `github.com/batnam/rochallor-engine/workflow-sdk-go@v1.2.0` |
+| Node SDK | [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-node-v1.1.0) | `rochallor-workflow-sdk-node@1.1.0` on [npm](https://www.npmjs.com/package/rochallor-workflow-sdk-node/v/1.1.0) |
+| Python SDK | [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-python-v1.1.0) | `rochallor-sdk==1.1.0` on [PyPI](https://pypi.org/project/rochallor-sdk/1.1.0/) |
+| Java SDK | [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.0) | `io.github.batnam:workflow-sdk-java:1.1.0` on [Maven Central](https://central.sonatype.com/artifact/io.github.batnam/workflow-sdk-java/1.1.0) |
+| Helm chart | [0.2.0](https://github.com/batnam/rochallor-engine/releases/tag/helm-v0.2.0) | `oci://ghcr.io/batnam/charts/rochallor`, pins engine `v1.2.0` |
+
+Optional polling heartbeat is available in these SDK releases and requires
+**every engine replica** to run **v1.2.0 or later**. It remains off by default;
+keep it disabled during a mixed-version engine rollout.
+
 ## Tag convention
 
 | Component | Tag pattern | Workflow file | Where it lands |
@@ -147,18 +168,17 @@ The repo previously used a single `v<x.y.z>` tag that triggered all seven publis
 
 ### Engine and chart operational capabilities
 
-The next engine minor candidate is `engine-v1.2.0` (previous tag: `engine-v1.1.2`).
-It adds readiness, migration CLI and the lease/heartbeat API work tracked in
-`docs/enhancements`. Until all assigned gates pass this remains a local candidate.
+Engine `engine-v1.2.0` was released on 2026-10-12, following `engine-v1.1.2`.
+It includes readiness, the migration CLI and the lease/heartbeat API.
 Engine publication depends on the engine unit/race/vet, invariant, operational,
 contract and sixteen SDK combination workflow on the same source ref.
-For the lease/heartbeat candidate, also review the matching G-LOAD evidence
-before creating its tag. The tag workflow does not run the isolated baseline
+For future lease/heartbeat changes, also review the matching G-LOAD evidence
+before creating a release tag. The tag workflow does not run the isolated baseline
 comparisons or the two M3 60-minute soaks; a green publication verification
 workflow alone does not replace those gates.
 
-Chart `helm-v0.2.0` pins engine `v1.2.0` independently; chart publication must
-follow availability of that tested engine. Its publish workflow verifies the
+Chart `helm-v0.2.0` was also released on 2026-10-12 and pins engine `v1.2.0`
+independently. Future chart publication must follow availability of its tested engine. Its publish workflow verifies the
 packaged chart against the pinned released image, then publishes the same `.tgz`
 with its checksum. It no longer derives an engine tag from the Helm tag. The
 local candidate tests use a separately recorded local engine image/digest and

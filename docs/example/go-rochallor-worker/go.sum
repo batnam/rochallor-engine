@@ -1,5 +1,5 @@
-github.com/batnam/rochallor-engine/workflow-sdk-go v1.0.0 h1:MLZ6KDK7Pzvw5NYoE7X1zfHHd56LPLGHzgwJZay0HXE=
-github.com/batnam/rochallor-engine/workflow-sdk-go v1.0.0/go.mod h1:7atVY2pZtA9lI70umOYIvYECKr81avoMETkuNMCkE4k=
+github.com/batnam/rochallor-engine/workflow-sdk-go v1.2.0 h1:WPC1TB3S2PnJOKG20iR7aYJqPmU6pxdOcw+suC952UE=
+github.com/batnam/rochallor-engine/workflow-sdk-go v1.2.0/go.mod h1:6SZfeaXwOtyyI1Wvw5a0J3Y2u9YaO0dDOZDIiaJ/0Ng=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

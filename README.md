@@ -4,6 +4,8 @@ A lightweight, language-agnostic workflow engine built in Go, using PostgreSQL f
 
 **[Documentation →](https://batnam.github.io/rochallor-engine)**
 
+See [latest released versions](docs/release.md#latest-released-versions) for the engine and SDKs.
+
 ## What it does
 
 Rochallor Workflow Engine lets you define long-running business processes as a graph of steps — service tasks executed by your code, user tasks waiting for human input, decisions branching on variables, parallel branches, timers, and chained workflows. The engine stores all state in PostgreSQL and hands work out to SDK workers in any language via a poll-and-lock model.
@@ -142,7 +144,7 @@ def charge_payment(ctx: dict) -> dict:
 
 - **No framework dependencies in SDKs** — each SDK is a thin polling library. No Spring, no DI container, no special runtime.
 - **Durable workflow state** — the engine persists progress; workers keep active handlers and pending callbacks in memory. Restarting a worker can redeliver unfinished work.
-- **At-least-once delivery** — if a polling worker crashes mid-job, its lease expires and the engine creates a replacement attempt. The default lease is 30 seconds; [optional heartbeat](docs/development.md#polling-lease-and-heartbeat-contract-engine-v120-candidate) supports longer handlers after the engine upgrade.
+- **At-least-once delivery** — if a polling worker crashes mid-job, its lease expires and the engine creates a replacement attempt. The default lease is 30 seconds; [optional heartbeat](docs/development.md#polling-lease-and-heartbeat-contract-engine-v120) supports longer handlers after the engine upgrade.
 - **Idempotent completion** — calling `complete_job` after a lease has expired is safe and does not double-count.
 - **Variables are the interface** — steps communicate entirely through the shared variable map. No message schemas, no custom serialisation.
 - **Versioned definitions** — each upload creates a new version. Running instances stay pinned to their original version; new instances pick up the latest.
