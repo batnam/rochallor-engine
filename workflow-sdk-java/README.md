@@ -1,8 +1,8 @@
 # Java SDK
 
-**Published coordinates**: `io.github.batnam:workflow-sdk-java:1.1.0`
+**Published coordinates**: `io.github.batnam:workflow-sdk-java:1.1.1`
 
-**Latest release**: [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.0) (2026-10-12).
+**Latest release**: [1.1.1](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.1) (2026-10-18).
 
 ## Key types
 

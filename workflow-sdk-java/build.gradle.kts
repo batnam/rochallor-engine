@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "io.github.batnam"
-version = providers.gradleProperty("version").getOrElse("1.1.0")
+version = providers.gradleProperty("version").getOrElse("1.1.1")
 
 java {
     toolchain {
@@ -23,8 +23,8 @@ java {
 // ──────────────────────────────────────────────────────────────────────────────
 val grpcVersion = "1.75.0"
 val protobufVersion = "4.30.2"
-val jacksonVersion = "2.18.3"
-val micrometerVersion = "1.14.5"
+val jacksonVersion = "2.18.12"
+val micrometerVersion = "1.15.12"
 val junitVersion = "5.11.4"
 val assertjVersion = "3.27.3"
 val mockitoVersion = "5.15.2"

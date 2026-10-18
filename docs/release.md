@@ -6,7 +6,8 @@ This repo is a monorepo with **nine independently releasable components**, each 
 
 Verified on **2026-10-18** against the component-specific GitHub Releases and,
 for SDKs, npm, PyPI, Maven Central and the Go module proxy. All versions below
-were released on **2026-10-12**. Components have independent version streams;
+were released on **2026-10-12**, except Java SDK **1.1.1**, released on
+**2026-10-18**. Components have independent version streams;
 use their prefixed releases rather than GitHub's single repository-wide
 “latest” pointer or development manifest versions.
 
@@ -16,7 +17,7 @@ use their prefixed releases rather than GitHub's single repository-wide
 | Go SDK | [1.2.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-go-v1.2.0) | `github.com/batnam/rochallor-engine/workflow-sdk-go@v1.2.0` |
 | Node SDK | [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-node-v1.1.0) | `rochallor-workflow-sdk-node@1.1.0` on [npm](https://www.npmjs.com/package/rochallor-workflow-sdk-node/v/1.1.0) |
 | Python SDK | [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-python-v1.1.0) | `rochallor-sdk==1.1.0` on [PyPI](https://pypi.org/project/rochallor-sdk/1.1.0/) |
-| Java SDK | [1.1.0](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.0) | `io.github.batnam:workflow-sdk-java:1.1.0` on [Maven Central](https://central.sonatype.com/artifact/io.github.batnam/workflow-sdk-java/1.1.0) |
+| Java SDK | [1.1.1](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.1) | `io.github.batnam:workflow-sdk-java:1.1.1` on [Maven Central](https://central.sonatype.com/artifact/io.github.batnam/workflow-sdk-java/1.1.1) |
 | Helm chart | [0.2.0](https://github.com/batnam/rochallor-engine/releases/tag/helm-v0.2.0) | `oci://ghcr.io/batnam/charts/rochallor`, pins engine `v1.2.0` |
 
 Optional polling heartbeat is available in these SDK releases and requires
