@@ -54,7 +54,7 @@ export class Runner {
           continue
         }
         try {
-          const jobs = await this.engine.pollJobs({ workerId: this.cfg.workerId, jobTypes, maxJobs: this.cfg.concurrency - inFlight.size, leaseSeconds: this.cfg.leaseSeconds },
+          const jobs = await this.engine.pollJobs({ workerId: this.cfg.workerId, jobTypes, maxJobs: Math.min(100, this.cfg.concurrency - inFlight.size), leaseSeconds: this.cfg.leaseSeconds },
             { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) })
           for (const job of jobs) {
             const pending = this.dispatch(job, signal, fatal)

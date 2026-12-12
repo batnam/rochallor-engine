@@ -2,8 +2,10 @@ package definition
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // ConditionalBranches is the DECISION step's expression→target-step map,
@@ -131,4 +133,13 @@ func NewConditionalBranches(pairs ...string) *ConditionalBranches {
 		c.Targets[expr] = target
 	}
 	return c
+}
+
+// CompareLegacyExpressions matches the effective ordering of JSONB object
+// keys used by engines that predate branch_order.
+func CompareLegacyExpressions(a, b string) int {
+	if n := cmp.Compare(len(a), len(b)); n != 0 {
+		return n
+	}
+	return strings.Compare(a, b)
 }

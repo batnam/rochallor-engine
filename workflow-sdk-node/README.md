@@ -8,14 +8,22 @@
 
 Requires **Node.js 24+**. The package emits ESM JavaScript and TypeScript declarations. Use `"type": "module"` in your application and `module` / `moduleResolution: "NodeNext"` when compiling TypeScript.
 
-```sh
-npm install rochallor-workflow-sdk-node
-```
+Before installing, configure the application root. npm reads dependency overrides only from the root project. The Kafka installer in `@mapbox/node-pre-gyp@2.0.3` uses the old tar extraction API. The SDK tests and example worker pin the [upstream tar 8 fix](https://github.com/mapbox/node-pre-gyp/commit/be618942a55a7d053eb710a175799d6b8d9a883c) until a compatible release is available.
 
-With npm 12, allow the Kafka native dependency's install script in your application's `package.json` before installing:
+Merge these entries into `package.json`. For npm 12, put `allow-remote=root` in the project's `.npmrc` to permit the pinned archive and enable the Kafka install script as shown below. Commit the generated lockfile to preserve the archive integrity check.
 
 ```json
-{ "allowScripts": { "@confluentinc/kafka-javascript": true } }
+{
+  "allowScripts": { "@confluentinc/kafka-javascript": true },
+  "dependencies": {
+    "@mapbox/node-pre-gyp": "https://codeload.github.com/mapbox/node-pre-gyp/tar.gz/be618942a55a7d053eb710a175799d6b8d9a883c"
+  },
+  "overrides": { "@mapbox/node-pre-gyp": "$@mapbox/node-pre-gyp" }
+}
+```
+
+```sh
+npm install rochallor-workflow-sdk-node
 ```
 
 For an existing npm 12 installation, run `npm install-scripts approve @confluentinc/kafka-javascript` and `npm rebuild @confluentinc/kafka-javascript`. Importing the root API also loads the Kafka native dependency, even when using the polling runner. Container verification uses Node 24 on Alpine Linux.

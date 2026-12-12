@@ -123,7 +123,7 @@ func (r *Runner) pollAndDispatch(ctx context.Context, sem chan struct{}, wg *syn
 	jobs, err := r.engine.PollJobs(pollCtx, client.PollJobsRequest{
 		WorkerID:     r.cfg.WorkerID,
 		JobTypes:     jobTypes,
-		MaxJobs:      available,
+		MaxJobs:      min(available, 100),
 		LeaseSeconds: r.cfg.LeaseSeconds,
 	})
 	metrics.PollLatency.Observe(time.Since(start).Seconds())

@@ -2,8 +2,12 @@ package definition
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrOrderedWritesDisabled protects workflows during the reader-first rollout.
+var ErrOrderedWritesDisabled = errors.New("this expression order requires WE_ORDERED_BRANCH_WRITES=true after all older engine replicas have stopped")
 
 // Summary is the response returned after a successful upload.
 type Summary struct {

@@ -33,9 +33,15 @@ function changeFile(path, change, check) {
 }
 
 try {
+  // npm only honors overrides in the application root. Exercise the same
+  // installer configuration as the standalone worker, outside the SDK tree.
+  const manifest = JSON.parse(readFileSync(join(sdk, 'package.json'), 'utf8'))
+  copyFileSync(join(sdk, '.npmrc'), join(consumer, '.npmrc'))
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({
     private: true, type: 'module',
     allowScripts: { '@confluentinc/kafka-javascript': true },
+    dependencies: { '@mapbox/node-pre-gyp': manifest.devDependencies['@mapbox/node-pre-gyp'] },
+    overrides: manifest.overrides,
   }))
   run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund', resolve(tarball)])
   run('npm', ['audit', '--omit=dev', '--audit-level=high'])

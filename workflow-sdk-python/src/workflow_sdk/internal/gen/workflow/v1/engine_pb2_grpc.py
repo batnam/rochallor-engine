@@ -1,9 +1,10 @@
 # Generated worker RPC bindings by scripts/generate-proto.py.
+import grpc
 from workflow_sdk.internal.gen.workflow.v1 import engine_pb2
 
 
 class WorkflowEngineStub:
-    def __init__(self, channel):
+    def __init__(self, channel: grpc.Channel) -> None:
         self.PollJobs = channel.unary_unary(
             '/workflow.v1.WorkflowEngine/PollJobs',
             request_serializer=engine_pb2.PollJobsRequest.SerializeToString,

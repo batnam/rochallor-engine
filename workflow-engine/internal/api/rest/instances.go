@@ -3,12 +3,14 @@ package rest
 import (
 	"encoding/json"
 	"errors"
+	"github.com/batnam/rochallor-engine/workflow-engine/internal/definition"
+	"io"
 	"net/http"
 	"strconv"
 
-	"github.com/go-chi/chi/v5"
 	engineapi "github.com/batnam/rochallor-engine/workflow-engine/internal/api"
 	"github.com/batnam/rochallor-engine/workflow-engine/internal/instance"
+	"github.com/go-chi/chi/v5"
 )
 
 // InstanceHandlers exposes the instance lifecycle endpoints.
@@ -63,6 +65,10 @@ func (h *InstanceHandlers) Start(w http.ResponseWriter, r *http.Request) {
 
 	inst, err := h.svc.Start(r.Context(), req.DefinitionID, req.DefinitionVersion, req.Variables, req.BusinessKey)
 	if err != nil {
+		if sv, ok := definition.IsSchemaViolation(err); ok {
+			engineapi.WriteBadRequest(w, sv.Error())
+			return
+		}
 		if errors.Is(err, instance.ErrBusinessKeyConflict) {
 			engineapi.WriteConflict(w, err.Error())
 			return
@@ -88,6 +94,10 @@ func (h *InstanceHandlers) Get(w http.ResponseWriter, r *http.Request) {
 func (h *InstanceHandlers) GetHistory(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	history, err := h.svc.GetHistory(r.Context(), id)
+	if errors.Is(err, instance.ErrInstanceNotFound) {
+		engineapi.WriteNotFound(w, err.Error())
+		return
+	}
 	if err != nil {
 		engineapi.WriteInternalError(w, err.Error())
 		return
@@ -131,11 +141,9 @@ func (h *InstanceHandlers) RetryStep(w http.ResponseWriter, r *http.Request) {
 	stepID := chi.URLParam(r, "stepId")
 
 	var req retryStepRequest
-	if r.ContentLength > 0 {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			engineapi.WriteBadRequest(w, "invalid request body: "+err.Error())
-			return
-		}
+	if err := decodeOptionalJSON(r, &req); err != nil {
+		engineapi.WriteBadRequest(w, "invalid request body: "+err.Error())
+		return
 	}
 
 	inst, err := h.svc.RetryFailedStep(r.Context(), instanceID, stepID, req.Variables)
@@ -153,4 +161,19 @@ func (h *InstanceHandlers) RetryStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, inst)
+}
+
+// Optional request bodies may be streamed without a Content-Length.
+func decodeOptionalJSON(r *http.Request, dst any) error {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(dst); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		return err
+	}
+	if err := dec.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
+		return errors.New("expected one JSON value")
+	}
+	return nil
 }

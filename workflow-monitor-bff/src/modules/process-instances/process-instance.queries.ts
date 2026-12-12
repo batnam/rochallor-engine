@@ -20,6 +20,36 @@ import type {
 
 import { readExecutionContext } from "./execution-context";
 
+function orderedSteps(
+  steps: unknown[],
+  order: Record<string, string[]> | null,
+): unknown[] {
+  if (!Array.isArray(steps) || !order) return steps;
+  return steps.map((step) => {
+    if (
+      !step ||
+      typeof step !== "object" ||
+      !("id" in step) ||
+      typeof step.id !== "string" ||
+      !("conditionalNextSteps" in step)
+    )
+      return step;
+    const targets = step.conditionalNextSteps;
+    const keys = order[step.id];
+    if (!Array.isArray(keys) || !targets || typeof targets !== "object")
+      return step;
+    const entries = new Map(Object.entries(targets));
+    // Preserve all targets even if an older writer left incomplete metadata.
+    const ordered = keys
+      .filter((key) => entries.has(key))
+      .map((key) => [key, entries.get(key)]);
+    return {
+      ...step,
+      conditionalNextSteps: Object.fromEntries([...ordered, ...entries]),
+    };
+  });
+}
+
 const PROCESS_INSTANCE_STATUSES = new Set([
   "ACTIVE",
   "WAITING",
@@ -346,12 +376,14 @@ export class ProcessInstanceQueries {
         return null;
       }
       const definitionResult = await client.query<{
-        raw_json: Omit<WorkflowDefinitionDocument, "version">;
+        raw_json: Pick<WorkflowDefinitionDocument, "id" | "name" | "steps">;
+        branch_order: Record<string, string[]> | null;
         version: number;
       }>(
         `
-          SELECT raw_json, version
-          FROM workflow_definition
+          -- Reading the row as JSON also works before migration 0012.
+          SELECT raw_json, version, to_jsonb(d)->'branch_order' AS branch_order
+          FROM workflow_definition d
           WHERE id = $1 AND version = $2
         `,
         [instanceRow.definition_id, instanceRow.definition_version],
@@ -423,8 +455,12 @@ export class ProcessInstanceQueries {
         instance,
         definition: {
           ...definitionRow.raw_json,
+          steps: orderedSteps(
+            definitionRow.raw_json.steps,
+            definitionRow.branch_order,
+          ),
           version: definitionRow.version,
-        } as WorkflowDefinitionDocument,
+        },
         executionOverlay: {
           currentTokenStepIds:
             instance.status === "ACTIVE" || instance.status === "WAITING"

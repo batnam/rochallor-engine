@@ -19,12 +19,14 @@ class RunnerTest {
         final AtomicInteger completed = new AtomicInteger();
         final AtomicInteger failed    = new AtomicInteger();
         volatile boolean retryable;
+        final AtomicInteger firstMax = new AtomicInteger();
         private final List<Job> queue;
 
         FakeEngine(List<Job> queue) { this.queue = queue; }
 
         @Override
         public synchronized List<Job> pollJobs(String w, List<String> types, int max) {
+            firstMax.compareAndSet(0, max);
             if (queue.isEmpty()) return List.of();
             return List.of(queue.remove(0));
         }
@@ -49,11 +51,12 @@ class RunnerTest {
         HandlerRegistry reg = new HandlerRegistry();
         reg.register("hello", ctx -> Map.of("done", true));
 
-        Runner runner = new Runner("w1", 1, 50, engine, reg);
+        Runner runner = new Runner("w1", 128, 50, engine, reg);
         runner.start();
         Thread.sleep(300);
         runner.stop(2);
 
+        assertEquals(100, engine.firstMax.get());
         assertEquals(1, engine.completed.get());
         assertEquals(0, engine.failed.get());
     }

@@ -333,10 +333,26 @@ delete `<fullname>-migrations-db` when it is no longer needed. Failed migration
 Jobs retain logs until the next upgrade. Avoid overriding reserved `helm.sh/*`
 hook annotations with `migrations.annotations`.
 
-Roll back the chart while retaining the newer engine first; only then restore
-an older engine with its compatible `/healthz` chart. Keep the migrated schema
-when compatible. Never use `-migrate-down` as application rollback: it drops all
-migrated schema.
+### Ordered conditions and schema 12
+
+1. Back up the database. Pause definition uploads to old replicas and deploy the schema-12 engine with `WE_ORDERED_BRANCH_WRITES` left at its default of `false`. All new replicas can read stored priorities. Uploads that would change the legacy JSONB order receive HTTP 409 or gRPC `FAILED_PRECONDITION`.
+2. Once **every** reader has been upgraded, enable ordered writes on the engine replicas and resume uploads. For a new installation containing only compatible readers, this can be set at installation. Merge the following entry into your Helm values.
+
+```yaml
+extraEnv:
+  - name: WE_ORDERED_BRANCH_WRITES
+    value: "true"
+```
+
+An engine bundled through migration 11 cannot start on schema 12. Keep a rollback revision with the previous chart and the schema-compatible engine. Run `helm rollback` only to a revision containing a compatible image. If no such revision exists, deploy the previous chart with the current image and compatible values.
+
+```sh
+helm upgrade "$RELEASE" "$PREVIOUS_CHART" --reuse-values \
+  --set-string image.repository="$CURRENT_REPOSITORY" \
+  --set-string image.tag="$CURRENT_TAG" --wait
+```
+
+Disabling ordered writes leaves stored priorities intact. To restore an engine that only supports schema 11, stop writes and plan recovery from a compatible backup, accounting for data committed since the backup. Never run `-migrate-down` as a rollback step. It drops the migrated schema.
 
 Verification packages the chart once, checks both dispatch modes and image
 overrides, then tests a real old→new upgrade, database outage/recovery, empty/

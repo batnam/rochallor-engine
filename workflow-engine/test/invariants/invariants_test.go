@@ -79,7 +79,7 @@ func runInvariants(m *testing.M) int {
 		return 1
 	}
 
-	gDefRepo = pgstore.NewDefinitionStore(gPool)
+	gDefRepo = pgstore.NewDefinitionStore(gPool, true)
 	gJobStore = pgstore.NewJobStore(gPool)
 	gDbConn = pgstore.NewDB(gPool)
 	rt := polling.New()

@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -66,11 +65,17 @@ func (s *EngineServer) UploadDefinition(ctx context.Context, req *workflowv1.Upl
 	if req.Definition == nil {
 		return nil, engineapi.GRPCInvalidArgument("definition is required")
 	}
-	def := protoDefToInternal(req.Definition)
+	def, err := protoDefToInternal(req.Definition)
+	if err != nil {
+		return nil, engineapi.GRPCInvalidArgument(err.Error())
+	}
 	if err := definition.Validate(def); err != nil {
 		return nil, engineapi.GRPCInvalidArgument(err.Error())
 	}
 	sum, err := s.defRepo.Upload(ctx, def)
+	if errors.Is(err, definition.ErrOrderedWritesDisabled) {
+		return nil, engineapi.GRPCFailedPrecondition(err.Error())
+	}
 	if err != nil {
 		return nil, engineapi.GRPCInternal(err)
 	}
@@ -92,7 +97,11 @@ func (s *EngineServer) GetDefinition(ctx context.Context, req *workflowv1.GetDef
 	if err != nil {
 		return nil, engineapi.GRPCNotFound(err.Error())
 	}
-	return &workflowv1.GetDefinitionResponse{Definition: internalDefToProto(def)}, nil
+	wire, err := internalDefToProto(def)
+	if err != nil {
+		return nil, engineapi.GRPCInternal(err)
+	}
+	return &workflowv1.GetDefinitionResponse{Definition: wire}, nil
 }
 
 func (s *EngineServer) ListDefinitions(ctx context.Context, req *workflowv1.ListDefinitionsRequest) (*workflowv1.ListDefinitionsResponse, error) {
@@ -145,6 +154,9 @@ func (s *EngineServer) GetInstance(ctx context.Context, req *workflowv1.GetInsta
 
 func (s *EngineServer) GetInstanceHistory(ctx context.Context, req *workflowv1.GetInstanceHistoryRequest) (*workflowv1.GetInstanceHistoryResponse, error) {
 	hist, err := s.instSvc.GetHistory(ctx, req.Id)
+	if errors.Is(err, instance.ErrInstanceNotFound) {
+		return nil, engineapi.GRPCNotFound(err.Error())
+	}
 	if err != nil {
 		return nil, engineapi.GRPCInternal(err)
 	}
@@ -212,7 +224,10 @@ func (s *EngineServer) PollJobs(ctx context.Context, req *workflowv1.PollJobsReq
 			"engine runs in kafka_outbox dispatch mode; the poll path is disabled. Workers must consume directly from Kafka.")
 	}
 	max := int(req.MaxJobs)
-	if max <= 0 {
+	if max < 0 || max > 100 {
+		return nil, engineapi.GRPCInvalidArgument("max_jobs must be between 1 and 100, or zero for default")
+	}
+	if max == 0 {
 		max = 1
 	}
 	jobs, err := job.PollWithLease(ctx, s.jobStore, req.WorkerId, req.JobTypes, max, int(req.LeaseSeconds))
@@ -265,7 +280,7 @@ func (s *EngineServer) CompleteJob(ctx context.Context, req *workflowv1.Complete
 	vars := structToMap(req.VariablesToSet)
 	if err := s.instSvc.CompleteJobAndAdvance(ctx, req.JobId, req.WorkerId, vars); err != nil {
 		if sv, ok := definition.IsSchemaViolation(err); ok {
-			return nil, engineapi.GRPCInvalidArgument(sv.Error())
+			return &workflowv1.CompleteJobResponse{FailureReason: sv.Error()}, nil
 		}
 		return nil, engineapi.GRPCInternal(err)
 	}
@@ -359,135 +374,6 @@ func structToMap(s *structpb.Struct) map[string]any {
 		m[k] = v.AsInterface()
 	}
 	return m
-}
-
-// structToSchema converts a protobuf Struct carrying a JSON-Schema-subset
-// declaration into the internal Schema type. Returns nil if the input is nil.
-// Malformed shapes are surfaced as nil with an error so the caller can decide
-// whether to reject the definition upload.
-func structToSchema(s *structpb.Struct) (*definition.Schema, error) {
-	if s == nil {
-		return nil, nil
-	}
-	b, err := s.MarshalJSON()
-	if err != nil {
-		return nil, fmt.Errorf("schema marshal: %w", err)
-	}
-	var sc definition.Schema
-	if err := json.Unmarshal(b, &sc); err != nil {
-		return nil, fmt.Errorf("schema unmarshal: %w", err)
-	}
-	return &sc, nil
-}
-
-// schemaToStruct is the inverse of structToSchema. Returns nil if s is nil.
-func schemaToStruct(s *definition.Schema) *structpb.Struct {
-	if s == nil {
-		return nil
-	}
-	b, err := json.Marshal(s)
-	if err != nil {
-		return nil
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil
-	}
-	sv, err := structpb.NewStruct(m)
-	if err != nil {
-		return nil
-	}
-	return sv
-}
-
-func protoDefToInternal(p *workflowv1.WorkflowDefinition) *definition.WorkflowDefinition {
-	d := &definition.WorkflowDefinition{
-		ID:                    p.Id,
-		Name:                  p.Name,
-		Description:           p.Description,
-		AutoStartNextWorkflow: p.AutoStartNextWorkflow,
-		NextWorkflowId:        p.NextWorkflowId,
-	}
-	if sc, err := structToSchema(p.InputSchema); err == nil {
-		d.InputSchema = sc
-	}
-	for _, ps := range p.Steps {
-		// NOTE: protobuf map<string, string> does not preserve insertion
-		// order on the wire. Clients that need ordered DECISION evaluation
-		// (per docs/workflow-format.md) must upload via the JSON REST
-		// endpoint, which retains author order.
-		var branches *definition.ConditionalBranches
-		if len(ps.ConditionalNextSteps) > 0 {
-			branches = &definition.ConditionalBranches{
-				Targets: make(map[string]string, len(ps.ConditionalNextSteps)),
-			}
-			for k, v := range ps.ConditionalNextSteps {
-				branches.Exprs = append(branches.Exprs, k)
-				branches.Targets[k] = v
-			}
-		}
-		s := definition.WorkflowStep{
-			ID:                   ps.Id,
-			Name:                 ps.Name,
-			Type:                 definition.StepType(ps.Type.String()[len("STEP_TYPE_"):]),
-			Description:          ps.Description,
-			NextStep:             ps.NextStep,
-			ParallelNextSteps:    ps.ParallelNextSteps,
-			JoinStep:             ps.JoinStep,
-			ConditionalNextSteps: branches,
-			JobType:              ps.JobType,
-			DelegateClass:        ps.DelegateClass,
-			RetryCount:           int(ps.RetryCount),
-			HitPolicy:            ps.HitPolicy,
-		}
-		for _, pbe := range ps.BoundaryEvents {
-			s.BoundaryEvents = append(s.BoundaryEvents, definition.BoundaryEvent{
-				Type:         definition.BoundaryEventType(pbe.Type.String()[len("BOUNDARY_EVENT_TYPE_"):]),
-				Duration:     pbe.Duration,
-				Interrupting: pbe.Interrupting,
-				TargetStepId: pbe.TargetStepId,
-			})
-		}
-		if len(ps.Transformations) > 0 {
-			s.Transformations = make(map[string]json.RawMessage, len(ps.Transformations))
-			for k, v := range ps.Transformations {
-				if b, err := json.Marshal(v.AsInterface()); err == nil {
-					s.Transformations[k] = b
-				}
-			}
-		}
-		if ps.DecisionTable != nil {
-			dt := &definition.DecisionTable{}
-			for _, pr := range ps.DecisionTable.Rules {
-				r := definition.DecisionTableRule{When: pr.When}
-				if len(pr.Outputs) > 0 {
-					r.Outputs = make(map[string]json.RawMessage, len(pr.Outputs))
-					for k, v := range pr.Outputs {
-						if b, err := json.Marshal(v.AsInterface()); err == nil {
-							r.Outputs[k] = b
-						}
-					}
-				}
-				dt.Rules = append(dt.Rules, r)
-			}
-			s.DecisionTable = dt
-		}
-		if sc, err := structToSchema(ps.OutputsSchema); err == nil {
-			s.OutputsSchema = sc
-		}
-		d.Steps = append(d.Steps, s)
-	}
-	return d
-}
-
-func internalDefToProto(d *definition.WorkflowDefinition) *workflowv1.WorkflowDefinition {
-	return &workflowv1.WorkflowDefinition{
-		Id:          d.ID,
-		Version:     int32(d.Version),
-		Name:        d.Name,
-		Description: d.Description,
-		InputSchema: schemaToStruct(d.InputSchema),
-	}
 }
 
 func internalInstToProto(inst *instance.WorkflowInstance) *workflowv1.WorkflowInstance {

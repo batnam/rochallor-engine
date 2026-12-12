@@ -1,13 +1,12 @@
 package rest
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	engineapi "github.com/batnam/rochallor-engine/workflow-engine/internal/api"
 	"github.com/batnam/rochallor-engine/workflow-engine/internal/instance"
+	"github.com/go-chi/chi/v5"
 )
 
 // UserTaskHandlers exposes the user-task completion endpoints.
@@ -33,11 +32,9 @@ func (h *UserTaskHandlers) CompleteByStableID(w http.ResponseWriter, r *http.Req
 	userTaskStepID := chi.URLParam(r, "userTaskId")
 
 	var req completeUserTaskRequest
-	if r.ContentLength > 0 {
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			engineapi.WriteBadRequest(w, "invalid request body: "+err.Error())
-			return
-		}
+	if err := decodeOptionalJSON(r, &req); err != nil {
+		engineapi.WriteBadRequest(w, "invalid request body: "+err.Error())
+		return
 	}
 
 	err := h.svc.CompleteUserTaskAndAdvance(r.Context(), instanceID, userTaskStepID, req.WorkerID, req.Variables)

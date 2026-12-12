@@ -175,7 +175,7 @@ class Runner:
         start = time.monotonic()
         try:
             with request_timeout(5.0), request_lease(self._lease_seconds):
-                jobs = self._client.poll_jobs(self._worker_id, job_types, max_jobs=available)
+                jobs = self._client.poll_jobs(self._worker_id, job_types, max_jobs=min(100, available))
         except WorkflowSDKError as exc:
             logger.warning("runner: poll error — %s", exc)
             return

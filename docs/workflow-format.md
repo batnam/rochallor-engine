@@ -122,7 +122,9 @@ The engine pauses at this step and waits for an external `POST /v1/instances/{in
 
 ### `DECISION` — conditional branching
 
-Evaluates a set of boolean expressions against the current workflow variables and advances to the first matching target step. Expressions are evaluated in the order they appear in the JSON object.
+Evaluates a set of boolean expressions against the current workflow variables and advances to the first matching target step. For REST uploads, the order in `conditionalNextSteps` sets priority. For gRPC, pass every expression once in `conditional_next_step_order`. A map without that list uses the legacy PostgreSQL JSONB key order (shorter UTF-8 byte length first, then bytewise comparison).
+
+During a rolling upgrade, new engine replicas read saved priorities immediately. The default `WE_ORDERED_BRANCH_WRITES=false` rejects uploads that require a different priority from JSONB with HTTP 409 or gRPC `FAILED_PRECONDITION`. [Enable ordered writes](helm.md#ordered-conditions-and-schema-12) once all readers support schema 12. Existing versions keep their effective order. Uploading the same content in that order reuses the version.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
@@ -429,7 +431,7 @@ Use these two step types together to execute multiple branches concurrently. The
 }
 ```
 
-> Each parallel branch must eventually reach the `JOIN_GATEWAY` via its own `nextStep` chain — not through another `PARALLEL_GATEWAY`. Nesting parallel gateways is not supported.
+> Each split owns one `JOIN_GATEWAY`. Branches must be disjoint up to that JOIN. Every reachable step on a branch needs a path to the JOIN. Upload rejects dead ends, closed cycles, nested splits, external entries into the branches or JOIN, and non-interrupting timers that could duplicate an arrival. A path after the JOIN may loop back to the split. Revalidate stored definitions before upgrading because upload validation does not rewrite existing versions.
 
 ---
 

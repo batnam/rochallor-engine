@@ -115,3 +115,54 @@ func mustOpenFixture(t *testing.T, name string) *os.File {
 	}
 	return f
 }
+
+func TestGatewayBranchPaths(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		target string
+		valid  bool
+	}{
+		{"valid", "", true},
+		{"unknown", "missing", false},
+		{"external join", "join", false},
+		{"external branch", "a", false},
+		{"external split", "split", false},
+		{"dead end", "dead", false},
+		{"closed cycle", "cycle", false},
+		{"missing task target", "missing", false},
+		{"after join loop", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &definition.WorkflowDefinition{ID: "fork", Name: "fork", Steps: []definition.WorkflowStep{
+				{ID: "start", Name: "Start", Type: definition.StepTypeWait, NextStep: "split"},
+				{ID: "split", Name: "Split", Type: definition.StepTypeParallelGateway, ParallelNextSteps: []string{"choice", "b"}, JoinStep: "join"},
+				{ID: "choice", Name: "Choice", Type: definition.StepTypeDecision, ConditionalNextSteps: definition.NewConditionalBranches("true", "a", "false", "join")},
+				{ID: "a", Name: "A", Type: definition.StepTypeServiceTask, JobType: "a", NextStep: "join"},
+				{ID: "b", Name: "B", Type: definition.StepTypeWait, NextStep: "join"},
+				{ID: "join", Name: "Join", Type: definition.StepTypeJoinGateway, NextStep: "end"},
+				{ID: "end", Name: "End", Type: definition.StepTypeEnd},
+			}}
+			switch tc.name {
+			case "missing task target":
+				d.Steps[3].ConditionalNextSteps = definition.NewConditionalBranches("true", tc.target)
+			case "unknown":
+				d.Steps[3].NextStep = tc.target
+			case "external join", "external branch", "external split":
+				d.Steps[0].BoundaryEvents = []definition.BoundaryEvent{{Type: definition.BoundaryEventTypeTimer, Duration: "PT1S", TargetStepId: tc.target}}
+			case "dead end", "closed cycle":
+				d.Steps[2].ConditionalNextSteps.Targets["false"] = tc.target
+				step := definition.WorkflowStep{ID: tc.target, Name: "detour", Type: definition.StepTypeServiceTask, JobType: "work"}
+				if tc.name == "closed cycle" {
+					step.NextStep = tc.target
+				}
+				d.Steps = append(d.Steps, step)
+			case "after join loop":
+				d.Steps[5].NextStep = "repeat"
+				d.Steps = append(d.Steps, definition.WorkflowStep{ID: "repeat", Name: "again", Type: definition.StepTypeDecision, ConditionalNextSteps: definition.NewConditionalBranches("true", "split", "false", "end")})
+			}
+			if err := definition.Validate(d); (err == nil) != tc.valid {
+				t.Fatalf("valid=%t err=%v", tc.valid, err)
+			}
+		})
+	}
+}

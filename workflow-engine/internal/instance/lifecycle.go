@@ -282,6 +282,13 @@ func (s *Service) FireBoundaryEvent(ctx context.Context, eventID, instanceID str
 				return err
 			}
 			removeFromCurrentSteps(inst, stepID)
+			status := recomputeInstanceStatus(inst, def)
+			if inst.Status != status {
+				if err := s.store.UpdateInstanceStatus(ctx, tx, inst.ID, status); err != nil {
+					return err
+				}
+				inst.Status = status
+			}
 		}
 		return s.dispatchStep(ctx, tx, inst, def, event.TargetStepID)
 	})
@@ -371,7 +378,7 @@ func (s *Service) routeStep(ctx context.Context, tx db.Tx, inst *WorkflowInstanc
 	case definition.StepTypeParallelGateway:
 		return s.handleParallelGateway(ctx, tx, inst, def, step)
 	case definition.StepTypeJoinGateway:
-		return s.handleJoinGateway(ctx, tx, inst, def, step, seID)
+		return s.handleJoinGateway(ctx, tx, inst, def, step, seID, attempt)
 	case definition.StepTypeEnd:
 		return s.handleEnd(ctx, tx, inst, def, step, seID)
 	case definition.StepTypeDecisionTable:

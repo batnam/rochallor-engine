@@ -63,7 +63,3 @@ func (p *pgDB) RunInTx(ctx context.Context, txType string, fn func(db.Tx) error)
 	obs.FromContext(ctx).LogAttrs(ctx, level, "engine tx", attrs...)
 	return err
 }
-
-func (p *pgDB) TryAcquireAdvisoryLock(ctx context.Context, key int64) (bool, func(), error) {
-	return TryAcquireAdvisoryLock(ctx, p.pool, key)
-}

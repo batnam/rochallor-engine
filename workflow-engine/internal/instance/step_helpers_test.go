@@ -1,7 +1,6 @@
 package instance
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/batnam/rochallor-engine/workflow-engine/internal/definition"
@@ -84,17 +83,5 @@ func TestFindParallelGatewayFor_IgnoresNonPGSteps(t *testing.T) {
 	}
 	if got := findParallelGatewayFor(def, "j"); got != nil {
 		t.Errorf("findParallelGatewayFor must only match PARALLEL_GATEWAY steps, got %+v", got)
-	}
-}
-
-func TestBranchLeafsFor_ReturnsParallelNextSteps(t *testing.T) {
-	pg := &definition.WorkflowStep{
-		ID:                "pg",
-		Type:              definition.StepTypeParallelGateway,
-		ParallelNextSteps: []string{"a", "b", "c"},
-	}
-	got := branchLeafsFor(pg)
-	if !slices.Equal(got, []string{"a", "b", "c"}) {
-		t.Errorf("got %v, want [a b c]", got)
 	}
 }

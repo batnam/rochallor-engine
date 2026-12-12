@@ -82,7 +82,8 @@ class Replay:
         steps = [{"id": "end", "name": "End", "type": "END"}]
         if mode == "polling":
             steps.insert(0, {"id": "work", "name": "Work", "type": "SERVICE_TASK",
-                             "jobType": job_type, "retryCount": 2, "nextStep": "end"})
+                             "jobType": job_type, "retryCount": 2, "nextStep": "end",
+                             "outputs_schema": {"properties": {"done": {"type": "boolean"}}}})
         definition = {"id": identifier, "name": "Contract replay", "steps": steps}
         uploaded = self.call("POST", "/v1/definitions", 201, definition)
         assert uploaded["id"] == identifier and uploaded["version"] == 1
@@ -94,12 +95,31 @@ class Replay:
         self.call("GET", "/v1/definitions/{id}", 404,
                   path=f"/v1/definitions/missing-{identifier}")
         self.call("POST", "/v1/definitions", 400, {}, invalid=True)
+        fork = [
+            {"id": "split", "name": "Split", "type": "PARALLEL_GATEWAY",
+             "parallelNextSteps": ["a", "b"], "joinStep": "join"},
+            {"id": "a", "name": "A", "type": "SERVICE_TASK", "jobType": job_type,
+             "nextStep": "join", "conditionalNextSteps": {"true": "missing"}},
+            {"id": "b", "name": "B", "type": "WAIT", "nextStep": "join"},
+            {"id": "join", "name": "Join", "type": "JOIN_GATEWAY", "nextStep": "end"},
+            steps[-1],
+        ]
+        error = self.call("POST", "/v1/definitions", 400, {**definition, "steps": fork})
+        assert "missing" in error["reason"]
+        del fork[1]["conditionalNextSteps"]
+        fork.insert(0, {"id": "start", "name": "Start", "type": "WAIT", "nextStep": "split",
+                        "boundaryEvents": [{"type": "TIMER", "duration": "PT1S",
+                                            "interrupting": False, "targetStepId": "join"}]})
+        error = self.call("POST", "/v1/definitions", 400, {**definition, "steps": fork})
+        assert "join" in error["reason"]
         self.call("POST", "/v1/definitions", 415, "<xml/>", invalid=True,
                   content_type="application/xml")
         self.call("POST", "/v1/instances", 400, {}, invalid=True)
         self.call("GET", "/v1/instances/{id}", 404,
                   path=f"/v1/instances/missing-{identifier}")
-        poll = {"workerId": worker, "jobTypes": [job_type], "maxJobs": 1}
+        history = "/v1/instances/{id}/history"
+        self.call("GET", history, 404, path=f"/v1/instances/missing-{identifier}/history")
+        poll = {"workerId": worker, "jobTypes": [job_type]}
         if mode == "kafka_outbox":
             self.call("POST", "/v1/jobs/poll", 410, poll)
             instance = self.call("POST", "/v1/instances", 201,
@@ -110,6 +130,9 @@ class Replay:
         else:
             self.call("POST", "/v1/jobs/poll", 400, {"workerId": worker}, invalid=True)
             assert self.call("POST", "/v1/jobs/poll", 200, poll)["jobs"] in (None, [])
+            for size in [-1, 0, 101]:
+                self.call("POST", "/v1/jobs/poll", 400, {**poll, "maxJobs": size}, invalid=True)
+            self.call("POST", "/v1/jobs/poll", 200, {**poll, "maxJobs": 100})
             for seconds in [-1, 4, 3601]:
                 self.call("POST", "/v1/jobs/poll", 400, {**poll, "leaseSeconds": seconds}, invalid=True)
             for outcome, status in [("complete", "COMPLETED"), ("fail", "FAILED")]:
@@ -146,6 +169,21 @@ class Replay:
                     assert result["variables"]["done"] is True
                 else:
                     assert result["failureReason"]
+            # An invalid output commits a business failure. If the response
+            # is lost, retrying the same job must acknowledge it without reapplying.
+            instance = self.call("POST", "/v1/instances", 201, {"definitionId": identifier})
+            job = self.call("POST", "/v1/jobs/poll", 200, poll)["jobs"][0]
+            path = f"/v1/jobs/{job['id']}/complete"
+            callback = {"workerId": worker, "variables": {"done": "invalid"}}
+            failure = self.call("POST", "/v1/jobs/{id}/complete", 200, callback, path=path)
+            assert failure["outcome"] == "FAILED" and failure["failureReason"]
+            self.call("POST", "/v1/jobs/{id}/complete", 204, callback, path=path)
+            result = self.call("GET", "/v1/instances/{id}", 200,
+                               path=f"/v1/instances/{instance['id']}")
+            assert result["status"] == "FAILED" and result["failureReason"] == failure["failureReason"]
+        items = self.call("GET", history, 200, path=f"/v1/instances/{instance['id']}/history")["items"]
+        assert len(items) == 1 and items[0]["instanceId"] == instance["id"]
+        assert items[0]["status"] == result["status"]
         print(f"Contract replay: {self.count} requests passed ({mode})", flush=True)
 
 

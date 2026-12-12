@@ -34,10 +34,10 @@ var (
 
 // PollJobsRequest is the input to PollJobs.
 type PollJobsRequest struct {
-	WorkerID     string
-	JobTypes     []string
-	MaxJobs      int
-	LeaseSeconds int // omitted/0: 30 seconds on supported engines; otherwise 5–3600
+	WorkerID     string   `json:"workerId"`
+	JobTypes     []string `json:"jobTypes"`
+	MaxJobs      int      `json:"maxJobs,omitempty"`
+	LeaseSeconds int      `json:"leaseSeconds"` // omitted/0: 30 seconds on supported engines; otherwise 5–3600
 }
 
 // Job is a unit of work returned by PollJobs.

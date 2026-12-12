@@ -48,6 +48,7 @@ jobs:
           if [[ "$RELEASED_ENGINE" == true ]]; then
             IMAGE="ghcr.io/${{ github.repository_owner }}/rochallor-engine:$APP_VERSION"
             docker pull "$IMAGE"
+            echo "engine_ref=engine-$APP_VERSION" >> "$GITHUB_OUTPUT"
           else
             IMAGE=rochallor-engine:helm-candidate
             docker build -t "$IMAGE" workflow-engine
@@ -62,6 +63,7 @@ jobs:
           python deploy/helm/test/verify.py
           --chart=${{ steps.candidate.outputs.chart }}
           --image=${{ steps.candidate.outputs.image }}
+          --engine-ref=${{ steps.candidate.outputs.engine_ref }}
           --output=testresults/helm
       - uses: actions/upload-artifact@v6
         with:

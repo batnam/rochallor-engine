@@ -114,7 +114,7 @@ The following contracts are identical regardless of which dispatch mode you run:
 
 ### When (and how) to switch
 
-The switch is a single environment variable plus an engine restart. No manual SQL is required in either direction. In-flight jobs already claimed under their lease finish under polling rules; new jobs created after the restart go through the newly selected dispatch path. Details, plus the full rollback procedure, live in  [Quickstart: Event-Driven Dispatch](quickstart-even-driven.md).
+Before changing `WE_DISPATCH_MODE`, pause new work, drain jobs in the original mode and stop every engine replica. Startup rejects a switch while incompatible jobs remain, including leased polling jobs and published Kafka jobs awaiting callbacks. Follow the [dispatch switch procedure](quickstart-even-driven.md#path-e--roll-back-to-polling) in either direction.
 
 ### Further reading on the opt-in mode
 

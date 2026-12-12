@@ -134,7 +134,6 @@ func TestHandleJoinGateway_PartialArrival_NoAdvance(t *testing.T) {
 		},
 	}
 	svc, store, _, _ := newServiceForTest(def)
-	store.branchLeafsCompleted = 1 // only one branch arrived
 
 	inst := &WorkflowInstance{
 		ID: "i1", DefinitionID: def.ID, DefinitionVersion: 1,
@@ -143,7 +142,7 @@ func TestHandleJoinGateway_PartialArrival_NoAdvance(t *testing.T) {
 	}
 	store.instances[inst.ID] = inst
 	tx := fakeTx{}
-	if err := svc.handleJoinGateway(context.Background(), tx, inst, def, &def.Steps[3], "se-join"); err != nil {
+	if err := svc.handleJoinGateway(context.Background(), tx, inst, def, &def.Steps[3], "se-join", 1); err != nil {
 		t.Fatalf("handleJoinGateway: %v", err)
 	}
 	if len(store.completedInstances) != 0 {
@@ -163,7 +162,6 @@ func TestHandleJoinGateway_AllArrived_AdvancesPastJoin(t *testing.T) {
 		},
 	}
 	svc, store, _, _ := newServiceForTest(def)
-	store.branchLeafsCompleted = 2 // both branches arrived
 
 	inst := &WorkflowInstance{
 		ID: "i1", DefinitionID: def.ID, DefinitionVersion: 1,
@@ -172,7 +170,7 @@ func TestHandleJoinGateway_AllArrived_AdvancesPastJoin(t *testing.T) {
 	}
 	store.instances[inst.ID] = inst
 	tx := fakeTx{}
-	if err := svc.handleJoinGateway(context.Background(), tx, inst, def, &def.Steps[3], "se-join"); err != nil {
+	if err := svc.handleJoinGateway(context.Background(), tx, inst, def, &def.Steps[3], "se-join", 2); err != nil {
 		t.Fatalf("handleJoinGateway: %v", err)
 	}
 	if len(store.completedInstances) != 1 {
@@ -201,10 +199,10 @@ func dtDef(rules []definition.DecisionTableRule, hitPolicy string) *definition.W
 		ID: "test::dt", Version: 1,
 		Steps: []definition.WorkflowStep{
 			{
-				ID:        "dt",
-				Type:      definition.StepTypeDecisionTable,
-				HitPolicy: hitPolicy,
-				NextStep:  "end",
+				ID:            "dt",
+				Type:          definition.StepTypeDecisionTable,
+				HitPolicy:     hitPolicy,
+				NextStep:      "end",
 				DecisionTable: &definition.DecisionTable{Rules: rules},
 			},
 			{ID: "end", Type: definition.StepTypeEnd},
@@ -1382,6 +1380,42 @@ func TestHandleDecisionTable_CHash_OmittedColumns_StillCountsAllMatches(t *testi
 		}
 		if got != 3 {
 			t.Errorf("%s: expected count=3 (all matches), got %d", col, got)
+		}
+	}
+}
+
+func TestTransformationUsesEntryVariables(t *testing.T) {
+	def := &definition.WorkflowDefinition{ID: "snapshot", Steps: []definition.WorkflowStep{
+		{ID: "transform", Type: definition.StepTypeTransformation, NextStep: "end", Transformations: map[string]json.RawMessage{"x": json.RawMessage("2"), "y": json.RawMessage(`"${#x}"`)}},
+		{ID: "end", Type: definition.StepTypeEnd},
+	}}
+	svc, store, _, _ := newServiceForTest(def)
+	for range 64 {
+		if _, err := svc.Start(t.Context(), def.ID, 1, map[string]any{"x": 1}, ""); err != nil {
+			t.Fatal(err)
+		}
+		delta := store.updatedVariablesPartial[len(store.updatedVariablesPartial)-1]
+		if delta["x"] != 2.0 || delta["y"] != 1.0 {
+			t.Fatalf("delta=%v", delta)
+		}
+	}
+}
+
+func TestDecisionTableFirstAndAny(t *testing.T) {
+	first := definition.DecisionTableRule{Outputs: map[string]json.RawMessage{"x": json.RawMessage("1")}}
+	extra := definition.DecisionTableRule{Outputs: map[string]json.RawMessage{"x": json.RawMessage("1"), "y": json.RawMessage("null")}}
+	broken := definition.DecisionTableRule{Outputs: map[string]json.RawMessage{"y": json.RawMessage(`"${(}"`)}}
+	for _, tc := range []struct {
+		policy string
+		a, b   definition.DecisionTableRule
+	}{{"F", first, broken}, {"A", first, extra}, {"A", extra, first}} {
+		def := dtDef([]definition.DecisionTableRule{tc.a, tc.b}, tc.policy)
+		svc, store, _, _ := newServiceForTest(def)
+		if _, err := svc.Start(t.Context(), def.ID, 1, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		if tc.policy == "F" && len(store.completedInstances) != 1 || tc.policy == "A" && len(store.failedInstances) != 1 {
+			t.Errorf("wrong outcome for %s: %v, %v", tc.policy, tc.a, tc.b)
 		}
 	}
 }

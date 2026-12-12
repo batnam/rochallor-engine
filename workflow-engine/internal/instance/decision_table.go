@@ -1,8 +1,8 @@
 package instance
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -43,6 +43,9 @@ func (s *Service) handleDecisionTable(ctx context.Context, tx db.Tx, inst *Workf
 		}
 		if ok {
 			matched = append(matched, matchedRule{idx: idx, rule: rule})
+			if step.HitPolicy == "F" {
+				break
+			}
 		}
 	}
 
@@ -85,9 +88,14 @@ func (s *Service) handleDecisionTable(ctx context.Context, tx db.Tx, inst *Workf
 		// Every matched rule must produce structurally-equal values per
 		// column. On disagreement, fail with DecisionTableAnyConflict.
 		outputs = evaluated[0]
-		for col := range outputs {
-			for j := 1; j < len(evaluated); j++ {
-				if !reflect.DeepEqual(evaluated[0][col], evaluated[j][col]) {
+		for j := 1; j < len(evaluated); j++ {
+			for col := range evaluated[j] {
+				if _, present := outputs[col]; !present {
+					return s.failInstance(ctx, tx, inst, step.ID, fmt.Sprintf("%s: step %q, extra column=%q in ruleIndex %d", DecisionTableAnyConflict, step.ID, col, matched[j].idx))
+				}
+			}
+			for col, want := range outputs {
+				if got, present := evaluated[j][col]; !present || !reflect.DeepEqual(want, got) {
 					return s.failInstance(ctx, tx, inst, step.ID,
 						fmt.Sprintf("%s: step %q, column=%q values=[%v, %v] (ruleIndex %d vs %d)",
 							DecisionTableAnyConflict, step.ID, col,

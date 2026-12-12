@@ -173,10 +173,6 @@ type Store interface {
 		fireAt time.Time, interrupting bool,
 	) error
 
-	// CountCompletedBranchLeafs counts distinct COMPLETED step_ids from the
-	// supplied set on the given instance. Used by handleJoinGateway.
-	CountCompletedBranchLeafs(ctx context.Context, tx db.Tx, instanceID string, leafStepIDs []string) (int, error)
-
 	// GetLatestStepExecutionStatus returns the status of the most recent
 	// step_execution row for (instanceID, stepID), ordered by attempt_number
 	// desc. Returns ErrStepNotRetryable if no row exists for the pair.

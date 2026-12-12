@@ -33,11 +33,20 @@ func (s *OutboxStore) Enqueue(ctx context.Context, tx db.Tx, row kafka_outbox.Ou
 
 func (s *OutboxStore) ClaimBatch(ctx context.Context, tx db.Tx, limit int) ([]kafka_outbox.OutboxRow, error) {
 	rows, err := Unwrap(tx).Query(ctx,
-		`SELECT id, job_id, instance_id, job_type, payload
-		 FROM dispatch_outbox
-		 ORDER BY created_at
-		 LIMIT $1
-		 FOR UPDATE SKIP LOCKED`,
+		`WITH batch AS (
+		  SELECT o.*, j.status='UNLOCKED' AND s.status='RUNNING'
+		         AND i.status IN ('ACTIVE','WAITING') AS live
+		  FROM dispatch_outbox o
+		  JOIN job j ON j.id=o.job_id
+		  JOIN workflow_instance i ON i.id=o.instance_id
+		  JOIN step_execution s ON s.id=j.step_execution_id
+		  WHERE i.status <> 'FAILED' OR j.status <> 'UNLOCKED' OR s.status <> 'RUNNING'
+		  ORDER BY o.created_at
+		  LIMIT $1 FOR UPDATE OF o SKIP LOCKED
+		 ), stale AS (
+		  DELETE FROM dispatch_outbox WHERE id IN (SELECT id FROM batch WHERE NOT live)
+		 )
+		 SELECT id, job_id, instance_id, job_type, payload FROM batch WHERE live ORDER BY created_at`,
 		limit,
 	)
 	if err != nil {

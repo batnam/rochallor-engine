@@ -53,7 +53,7 @@ func writeYAML(t *testing.T, content string) string {
 func clearEngineEnv(t *testing.T) {
 	t.Helper()
 	vars := []string{
-		"WE_POSTGRES_DSN", "WE_REST_PORT", "WE_GRPC_PORT",
+		"WE_POSTGRES_DSN", "WE_REST_PORT", "WE_GRPC_PORT", "WE_ORDERED_BRANCH_WRITES",
 		"WE_METRICS_PORT", "WE_LOG_LEVEL", "WE_AUDIT_LOG_ENABLED",
 		"DB_MAX_CONNS", "DB_MIN_CONNS",
 		"WE_DISPATCH_MODE", "WE_KAFKA_SEED_BROKERS", "WE_KAFKA_TRANSPORT",
@@ -81,6 +81,7 @@ func TestEnvOnly(t *testing.T) {
 		"WE_METRICS_PORT", "9092",
 		"WE_LOG_LEVEL", "debug",
 		"WE_AUDIT_LOG_ENABLED", "false",
+		"WE_ORDERED_BRANCH_WRITES", "true",
 	)
 
 	cfg, err := config.LoadFromPath("") // no yaml file
@@ -90,6 +91,9 @@ func TestEnvOnly(t *testing.T) {
 
 	if cfg.PostgresDSN != "postgres://user:pass@localhost:5432/workflow" {
 		t.Errorf("PostgresDSN: got %q", cfg.PostgresDSN)
+	}
+	if !cfg.OrderedBranchWrites {
+		t.Error("WE_ORDERED_BRANCH_WRITES=true must enable ordered uploads")
 	}
 	if cfg.RESTPort != 8081 {
 		t.Errorf("RESTPort: want 8081, got %d", cfg.RESTPort)
@@ -184,6 +188,9 @@ func TestDefaults(t *testing.T) {
 	cfg, err := config.LoadFromPath("")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.OrderedBranchWrites {
+		t.Error("ordered uploads must require an explicit opt-in during rollout")
 	}
 	if cfg.RESTPort != 8080 {
 		t.Errorf("default RESTPort: want 8080, got %d", cfg.RESTPort)

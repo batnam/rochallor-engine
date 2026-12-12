@@ -3,12 +3,14 @@ package rest
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
 	engineapi "github.com/batnam/rochallor-engine/workflow-engine/internal/api"
 	"github.com/batnam/rochallor-engine/workflow-engine/internal/definition"
 )
@@ -55,6 +57,10 @@ func (h *DefinitionHandlers) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sum, err := h.repo.Upload(r.Context(), def)
+	if errors.Is(err, definition.ErrOrderedWritesDisabled) {
+		engineapi.WriteConflict(w, err.Error())
+		return
+	}
 	if err != nil {
 		engineapi.WriteInternalError(w, err.Error())
 		return

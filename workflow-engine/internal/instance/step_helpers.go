@@ -22,12 +22,6 @@ func findParallelGatewayFor(def *definition.WorkflowDefinition, joinStepID strin
 	return nil
 }
 
-// branchLeafsFor returns the step IDs whose COMPLETED rows count as branch
-// arrivals at the matching join.
-func branchLeafsFor(pg *definition.WorkflowStep) []string {
-	return pg.ParallelNextSteps
-}
-
 func removeFromCurrentSteps(inst *WorkflowInstance, stepID string) {
 	inst.CurrentStepIDs = withoutStep(inst.CurrentStepIDs, stepID)
 }

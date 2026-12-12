@@ -151,23 +151,55 @@ func (s *InstanceStore) GetHistory(ctx context.Context, instanceID string) ([]in
 		}
 		execs = append(execs, se)
 	}
-	return execs, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(execs) == 0 {
+		if _, err := s.GetInstance(ctx, instanceID); err != nil {
+			return nil, err
+		}
+		return []instance.StepExecution{}, nil
+	}
+	return execs, nil
 }
 
 func (s *InstanceStore) CancelInstance(ctx context.Context, instanceID, reason string) (*instance.WorkflowInstance, error) {
-	row := s.pool.QueryRow(ctx,
-		`UPDATE workflow_instance
-		    SET status = $1, failure_reason = $2, completed_at = now()
+	var inst instance.WorkflowInstance
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		// Serialize with callbacks and timers before touching their work.
+		row := tx.QueryRow(ctx,
+			`UPDATE workflow_instance
+		    SET current_step_ids = '{}', status = $1, failure_reason = $2, completed_at = now()
 		  WHERE id = $3 AND status IN ('ACTIVE','WAITING')
 		  RETURNING id, definition_id, definition_version, status, current_step_ids, variables, started_at, failure_reason`,
-		string(instance.InstanceStatusCancelled), reason, instanceID,
-	)
-	var inst instance.WorkflowInstance
-	if err := row.Scan(
-		&inst.ID, &inst.DefinitionID, &inst.DefinitionVersion, &inst.Status,
-		&inst.CurrentStepIDs, &inst.Variables, &inst.StartedAt, &inst.FailureReason,
-	); err != nil {
-		return nil, fmt.Errorf("cancel: %w", err)
+			string(instance.InstanceStatusCancelled), reason, instanceID,
+		)
+
+		if err := row.Scan(
+			&inst.ID, &inst.DefinitionID, &inst.DefinitionVersion, &inst.Status,
+			&inst.CurrentStepIDs, &inst.Variables, &inst.StartedAt, &inst.FailureReason,
+		); err != nil {
+			return fmt.Errorf("cancel: %w", err)
+		}
+		// Never wait for a relay holding a row across a broker round trip.
+		// A rolled-back claim is discarded on the next relay pass.
+		_, err := tx.Exec(ctx, `WITH jobs AS (
+ UPDATE job SET status='CANCELLED', lock_expires_at=NULL
+ WHERE instance_id=$1 AND status IN ('UNLOCKED','LOCKED')
+ ), tasks AS (
+ UPDATE user_task SET status='CANCELLED', completed_at=now()
+ WHERE instance_id=$1 AND status='OPEN'
+ ), steps AS (
+ UPDATE step_execution SET status='SKIPPED', ended_at=now()
+ WHERE instance_id=$1 AND status='RUNNING'
+ )
+ DELETE FROM dispatch_outbox WHERE id IN (
+ SELECT id FROM dispatch_outbox WHERE instance_id=$1 FOR UPDATE SKIP LOCKED
+ )`, instanceID)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &inst, nil
 }
@@ -529,18 +561,6 @@ func (s *InstanceStore) InsertBoundaryEventSchedule(ctx context.Context, tx db.T
 		return fmt.Errorf("insert boundary_event_schedule: %w", err)
 	}
 	return nil
-}
-
-func (s *InstanceStore) CountCompletedBranchLeafs(ctx context.Context, tx db.Tx, instanceID string, leafStepIDs []string) (int, error) {
-	var n int
-	if err := Unwrap(tx).QueryRow(ctx,
-		`SELECT COUNT(DISTINCT step_id) FROM step_execution
-		  WHERE instance_id = $1 AND step_id = ANY($2) AND status = 'COMPLETED'`,
-		instanceID, leafStepIDs,
-	).Scan(&n); err != nil {
-		return 0, fmt.Errorf("count completed branch leafs: %w", err)
-	}
-	return n, nil
 }
 
 func (s *InstanceStore) GetLatestStepExecutionStatus(ctx context.Context, tx db.Tx, instanceID, stepID string) (instance.StepExecutionStatus, error) {

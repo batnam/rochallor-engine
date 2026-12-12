@@ -1,12 +1,11 @@
 package rest
 
 import (
-	"encoding/json"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	engineapi "github.com/batnam/rochallor-engine/workflow-engine/internal/api"
 	"github.com/batnam/rochallor-engine/workflow-engine/internal/instance"
+	"github.com/go-chi/chi/v5"
 )
 
 // SignalHandlers exposes the WAIT-step signal endpoint.
@@ -32,11 +31,9 @@ func (h *SignalHandlers) Signal(w http.ResponseWriter, r *http.Request) {
 	waitStepID := chi.URLParam(r, "waitStepId")
 
 	var vars map[string]any
-	if r.ContentLength > 0 {
-		if err := json.NewDecoder(r.Body).Decode(&vars); err != nil {
-			engineapi.WriteBadRequest(w, "invalid request body: "+err.Error())
-			return
-		}
+	if err := decodeOptionalJSON(r, &vars); err != nil {
+		engineapi.WriteBadRequest(w, "invalid request body: "+err.Error())
+		return
 	}
 
 	err := h.svc.SignalWaitAndAdvance(r.Context(), instanceID, waitStepID, vars)

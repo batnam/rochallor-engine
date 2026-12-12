@@ -17,13 +17,16 @@ import (
 type fakeEngine struct {
 	jobs      []client.Job
 	polled    atomic.Int64
+	firstMax  atomic.Int64
 	completed atomic.Int64
 	failed    atomic.Int64
 	failRetry atomic.Bool
 }
 
 func (f *fakeEngine) PollJobs(_ context.Context, req client.PollJobsRequest) ([]client.Job, error) {
-	f.polled.Add(1)
+	if f.polled.Add(1) == 1 {
+		f.firstMax.Store(int64(req.MaxJobs))
+	}
 	if len(f.jobs) == 0 {
 		return nil, nil
 	}
@@ -54,7 +57,7 @@ func TestRunnerDispatchesAndCompletes(t *testing.T) {
 
 	r := runner.New(runner.Config{
 		WorkerID:     "w1",
-		Parallelism:  1,
+		Parallelism:  128,
 		PollInterval: 10 * time.Millisecond,
 	}, eng, reg)
 
@@ -62,6 +65,9 @@ func TestRunnerDispatchesAndCompletes(t *testing.T) {
 	defer cancel()
 	r.Run(ctx)
 
+	if got := eng.firstMax.Load(); got != 100 {
+		t.Errorf("first max=%d want 100", got)
+	}
 	if eng.completed.Load() != 1 {
 		t.Errorf("want 1 CompleteJob call, got %d", eng.completed.Load())
 	}

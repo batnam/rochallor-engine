@@ -60,7 +60,21 @@ def render_checks(chart, output):
     print("PASS lint/render: both modes, default/override image, independent versions", flush=True)
 
 
+def migration_set(engine_ref):
+    directory = "workflow-engine/migrations"
+    if engine_ref:
+        paths = run("git", "-C", str(ROOT), "ls-tree", "-r", "--name-only",
+                    engine_ref, directory).stdout.splitlines()
+        files = {p: run("git", "-C", str(ROOT), "show", f"{engine_ref}:{p}").stdout
+                 for p in paths if p.endswith(".up.sql")}
+    else:
+        files = {str(p): p.read_text() for p in (ROOT / directory).glob("*.up.sql")}
+    return sorted((int(Path(path).name.split("_", 1)[0]), sql) for path, sql in files.items())
+
+
 def cluster_checks(args, output):
+    migrations = migration_set(args.engine_ref)
+    expected = f"{migrations[-1][0]}:false"
     name = "rochallor-gate-" + uuid.uuid4().hex[:8]
     kubeconfig = output / "kubeconfig"
     env = dict(os.environ, KUBECONFIG=str(kubeconfig))
@@ -99,7 +113,7 @@ def cluster_checks(args, output):
         filename.write_text(yaml.safe_dump(values))
         before = time.monotonic()
         result = run("helm", "upgrade", "--install", release, str(chart), "-f", str(filename),
-                     "--wait", "--timeout", "90s", env=env, check=False, timeout=150)
+                     "--history-max", "20", "--wait", "--timeout", "90s", env=env, check=False, timeout=150)
         commands.append({"release": release, "mode": mode, "hook": hook, "database": database,
                          "existingSecret": use_external_db, "exit": result.returncode,
                          "seconds": round(time.monotonic() - before, 2)})
@@ -135,22 +149,24 @@ def cluster_checks(args, output):
         # points to an empty DB. The pre-upgrade Secret must precede the Job.
         helm("probe", args.baseline_chart, args.baseline_image)
         assert ready("probe")
+        baseline = sql("SELECT version || ':' || dirty FROM schema_migrations")
         sql("CREATE DATABASE workflow_next")
         helm("probe", args.chart, args.image, database="workflow_next", hook=True)
-        assert sql("SELECT version || ':' || dirty FROM schema_migrations", "workflow_next") == "11:false"
+        assert sql("SELECT version || ':' || dirty FROM schema_migrations", "workflow_next") == expected
         assert ready("probe")
         helm("probe", args.chart, args.image, database="workflow_next", hook=True)
 
         # Pending migration and no-change cases against a pre-existing Secret.
         sql("CREATE DATABASE workflow_pending")
-        for migration in sorted((ROOT / "workflow-engine/migrations").glob("*.up.sql"))[:-1]:
-            sql(migration.read_text(), "workflow_pending")
+        for _, statement in migrations[:-1]:
+            sql(statement, "workflow_pending")
+        previous = migrations[-2][0]
         sql("CREATE TABLE schema_migrations(version bigint PRIMARY KEY, dirty boolean NOT NULL); "
-            "INSERT INTO schema_migrations VALUES(10, false)", "workflow_pending")
+            f"INSERT INTO schema_migrations VALUES({previous}, false)", "workflow_pending")
         kubectl("create", "secret", "generic", "external-db", "--from-literal=dsn="
                 "postgres://workflow:workflow@db/workflow_pending?sslmode=disable")
         helm("probe", args.chart, args.image, hook=True, use_external_db=True)
-        assert sql("SELECT version || ':' || dirty FROM schema_migrations", "workflow_pending") == "11:false"
+        assert sql("SELECT version || ':' || dirty FROM schema_migrations", "workflow_pending") == expected
         helm("probe", args.chart, args.image, hook=True, use_external_db=True)
 
         # No live Kafka broker is needed for the migration CLI. The initialized
@@ -205,14 +221,25 @@ def cluster_checks(args, output):
         assert before["metadata"]["generation"] == after["metadata"]["generation"]
         print("PASS dirty migration and DB error: failed hook blocks Deployment rollout", flush=True)
 
-        # Roll back chart/config while retaining the capable engine first, then
-        # the real previous pair. No schema down migration is performed.
+        # Record a rollback point with the previous chart and an engine
+        # that understands the migrated DB. A previous binary may not even
+        # start when golang-migrate sees a version beyond its embedded files.
         helm("probe", args.baseline_chart, args.image)
         assert ready("probe")
-        result = run("helm", "rollback", "probe", "1", "--wait", "--timeout", "90s", env=env)
+        assert sql("SELECT version || ':' || dirty FROM schema_migrations") == expected
+        revision = "1"
+        rollback_image = args.baseline_image
+        if baseline != expected:
+            status = json.loads(run("helm", "status", "probe", "-o", "json", env=env).stdout)
+            revision = str(status["version"])
+            rollback_image = args.image
+            helm("probe", args.chart, args.image)
+        result = run("helm", "rollback", "probe", revision, "--wait", "--timeout", "90s", env=env)
         (output / "rollback.log").write_text(result.stdout + result.stderr)
         assert ready("probe")
-        print("PASS old → new upgrade, compatible chart rollback, old pair rollback", flush=True)
+        assert engine_pod("probe")["spec"]["containers"][0]["image"] == rollback_image
+        assert sql("SELECT version || ':' || dirty FROM schema_migrations") == expected
+        print(f"PASS chart rollback to revision {revision} with {rollback_image} on schema {expected}", flush=True)
         (output / "result.json").write_text(json.dumps({"result": "PASS", "commands": commands,
             "chartSha256": hashlib.sha256(Path(args.chart).read_bytes()).hexdigest(),
             "engineImage": args.image, "engineImageId": run("docker", "image", "inspect", args.image,
@@ -233,6 +260,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chart", required=True, help="Exact packaged .tgz that will be published")
     parser.add_argument("--image", required=True, help="Locally available candidate engine image")
+    parser.add_argument("--engine-ref", help="Git tag of the released image. Defaults to the working tree.")
     parser.add_argument("--baseline-image", default="ghcr.io/batnam/rochallor-engine:v1.1.2")
     parser.add_argument("--baseline-chart", help="Directory/package of the previous chart")
     parser.add_argument("--baseline-ref", default="engine-v1.1.2")
@@ -247,7 +275,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="rochallor-old-chart-") as temporary:
             if not args.baseline_chart:
                 archive = Path(temporary) / "chart.tar"
-                run("git", "archive", args.baseline_ref, "deploy/helm/rochallor", "-o", str(archive))
+                run("git", "-C", str(ROOT), "archive", args.baseline_ref, "deploy/helm/rochallor", "-o", str(archive))
                 with tarfile.open(archive) as source:
                     source.extractall(temporary, filter="data")
                 args.baseline_chart = str(Path(temporary) / "deploy/helm/rochallor")

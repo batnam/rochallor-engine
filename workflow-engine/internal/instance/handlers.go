@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -103,9 +104,9 @@ func (s *Service) handleTransformation(ctx context.Context, tx db.Tx, inst *Work
 				v = result
 			}
 		}
-		vars[k] = v
 		delta[k] = v
 	}
+	maps.Copy(vars, delta)
 
 	merged, err := json.Marshal(vars)
 	if err != nil {
@@ -145,26 +146,23 @@ func (s *Service) handleParallelGateway(ctx context.Context, tx db.Tx, inst *Wor
 	return nil
 }
 
-func (s *Service) handleJoinGateway(ctx context.Context, tx db.Tx, inst *WorkflowInstance, def *definition.WorkflowDefinition, step *definition.WorkflowStep, seID string) error {
+func (s *Service) handleJoinGateway(ctx context.Context, tx db.Tx, inst *WorkflowInstance, def *definition.WorkflowDefinition, step *definition.WorkflowStep, seID string, arrival int) error {
 	pgStep := findParallelGatewayFor(def, step.ID)
 	if pgStep == nil {
 		return fmt.Errorf("join step %q: no matching PARALLEL_GATEWAY found", step.ID)
 	}
 	expectedBranches := len(pgStep.ParallelNextSteps)
 
-	// Count completed branch leaf steps using the transaction so that the
-	// current branch's step_execution — marked COMPLETED earlier in this same
-	// tx by CompleteJobAndAdvance — is visible without a compensating increment.
-	arrivedBranches, err := s.store.CountCompletedBranchLeafs(ctx, tx, inst.ID, branchLeafsFor(pgStep))
-	if err != nil {
-		return fmt.Errorf("join count branches: %w", err)
-	}
-
 	if err := s.store.CompleteStepExecutionByID(ctx, tx, seID, nil); err != nil {
 		return err
 	}
 
-	if arrivedBranches < expectedBranches {
+	// Each branch enters JOIN once, creating one execution under the instance
+	// lock. Each complete group of arrivals belongs to one trip through the split.
+	if expectedBranches < 2 {
+		return fmt.Errorf("join step %q: invalid branch count", step.ID)
+	}
+	if arrival%expectedBranches != 0 {
 		return nil // not all branches done yet
 	}
 

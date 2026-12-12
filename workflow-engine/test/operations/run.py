@@ -75,6 +75,12 @@ def readiness(binary, output, baseline=False):
                     assert request(stack.base, "/v1/instances", {"definitionId": definition["id"]})[0] == 201
                     assert request(stack.base, "/readyz")[0] == 200
                     assert stack.sql("SELECT count(*) FROM dispatch_outbox") == "1"
+                    # An unpublished Kafka job must also block a polling replica.
+                    replica = EngineStack(binary, stack.output)
+                    replica.env["WE_POSTGRES_DSN"] = stack.dsn
+                    blocked = subprocess.run([replica.binary], env=replica.env,
+                                             capture_output=True, text=True, timeout=10)
+                    assert blocked.returncode and "drain" in blocked.stdout + blocked.stderr, blocked
                     def backlog_visible():
                         _, metrics = request(f"http://127.0.0.1:{stack.metrics_port}", "/metrics")
                         return "workflow_engine_dispatch_outbox_backlog 1\n" in metrics

@@ -147,13 +147,11 @@ This is the mechanism that gives the feature HA without adding new infrastructur
 
 ## Path E — Roll back to polling
 
-1. Stop the engine.
-2. `unset WE_DISPATCH_MODE` (or set it to `polling`).
-3. Restart.
+Use this procedure in either direction. The startup check examines a database snapshot. Running both dispatch modes concurrently can create incompatible work after that check.
 
-Expected behaviour:
-- Engine boots without initialising any Kafka client.
-- Any rows remaining in `dispatch_outbox` are **not** published — they stay there as "historical" rows. The polling path is now active. Jobs created from this point on are claimed via the existing `FOR UPDATE SKIP LOCKED` poll. Any pre-existing jobs that were already in `UNLOCKED` state are also picked up.
-- If you want to drain the outbox before switching back, flip back to `kafka_outbox` long enough for the backlog gauge to reach 0, then switch. (Operator choice; neither behaviour loses jobs)
+1. Pause new instances and external triggers. Keep the current engine and workers running until polling jobs and their leases, or Kafka jobs and their callbacks, have drained. Include unfinished parallel branches on failed instances that can be retried.
+2. For Kafka, verify the outbox is empty and workers have finished published jobs. The relay removes outbox rows on publish, before the worker sends its callback.
+3. Stop all engine replicas and workers. Set `WE_DISPATCH_MODE=polling` for the return to polling, or `kafka_outbox` for the reverse switch. Start the matching engine and workers.
+4. If startup reports outstanding jobs, restart in the original mode, finish the remaining work and retry. Resume traffic once readiness succeeds.
 
 ---

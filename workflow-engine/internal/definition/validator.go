@@ -92,30 +92,36 @@ func Validate(def *WorkflowDefinition) error {
 			errs = append(errs, fmt.Sprintf("step %q: unsupported type %q", s.ID, s.Type))
 		}
 
+		// Check references independently of the step type. A task can route
+		// conditionally as well, and malformed edges must never reach the graph walk.
+		if s.NextStep != "" {
+			checkRef(s.ID, "nextStep", s.NextStep, stepByID, &errs)
+		}
+		if s.JoinStep != "" {
+			checkRef(s.ID, "joinStep", s.JoinStep, stepByID, &errs)
+		}
+		for _, target := range s.ParallelNextSteps {
+			checkRef(s.ID, "parallelNextSteps", target, stepByID, &errs)
+		}
+		if s.ConditionalNextSteps != nil {
+			for _, target := range s.ConditionalNextSteps.Targets {
+				checkRef(s.ID, "conditionalNextSteps target", target, stepByID, &errs)
+			}
+		}
 		switch s.Type {
 		case StepTypeServiceTask, StepTypeUserTask:
 			if s.Type == StepTypeServiceTask && s.JobType == "" {
 				errs = append(errs, fmt.Sprintf("step %q (SERVICE_TASK): jobType is required", s.ID))
-			}
-			if s.NextStep != "" {
-				checkRef(s.ID, "nextStep", s.NextStep, stepByID, &errs)
 			}
 
 		case StepTypeDecision:
 			if s.ConditionalNextSteps.Len() == 0 {
 				errs = append(errs, fmt.Sprintf("step %q (DECISION): conditionalNextSteps must not be empty", s.ID))
 			}
-			if s.ConditionalNextSteps != nil {
-				for _, target := range s.ConditionalNextSteps.Targets {
-					checkRef(s.ID, "conditionalNextSteps target", target, stepByID, &errs)
-				}
-			}
 
 		case StepTypeTransformation:
 			if s.NextStep == "" {
 				errs = append(errs, fmt.Sprintf("step %q (TRANSFORMATION): nextStep is required", s.ID))
-			} else {
-				checkRef(s.ID, "nextStep", s.NextStep, stepByID, &errs)
 			}
 			if len(s.Transformations) == 0 {
 				errs = append(errs, fmt.Sprintf("step %q (TRANSFORMATION): transformations must not be empty", s.ID))
@@ -124,8 +130,6 @@ func Validate(def *WorkflowDefinition) error {
 		case StepTypeWait:
 			if s.NextStep == "" {
 				errs = append(errs, fmt.Sprintf("step %q (WAIT): nextStep is required", s.ID))
-			} else {
-				checkRef(s.ID, "nextStep", s.NextStep, stepByID, &errs)
 			}
 
 		case StepTypeParallelGateway:
@@ -134,25 +138,18 @@ func Validate(def *WorkflowDefinition) error {
 			}
 			if s.JoinStep == "" {
 				errs = append(errs, fmt.Sprintf("step %q (PARALLEL_GATEWAY): joinStep is required", s.ID))
-			} else {
-				checkRef(s.ID, "joinStep", s.JoinStep, stepByID, &errs)
-			}
-			for _, pns := range s.ParallelNextSteps {
-				checkRef(s.ID, "parallelNextSteps", pns, stepByID, &errs)
 			}
 
 		case StepTypeJoinGateway:
 			if s.NextStep == "" {
 				errs = append(errs, fmt.Sprintf("step %q (JOIN_GATEWAY): nextStep is required", s.ID))
-			} else {
-				checkRef(s.ID, "nextStep", s.NextStep, stepByID, &errs)
 			}
 
 		case StepTypeEnd:
 			// no mandatory fields
 
 		case StepTypeDecisionTable:
-			validateDecisionTable(s, stepByID, &errs)
+			validateDecisionTable(s, &errs)
 		}
 
 		// Forbid DecisionTable on non-DECISION_TABLE steps (symmetric guard).
@@ -185,10 +182,14 @@ func Validate(def *WorkflowDefinition) error {
 		}
 	}
 
-	// ── Reachability: walk the graph from the first step ──────────────────────
-	if len(def.Steps) > 0 && def.Steps[0].ID != "" {
-		reachable := make(map[string]bool)
-		graphWalk(def.Steps[0].ID, stepByID, reachable)
+	if len(errs) > 0 {
+		return errs
+	}
+	graph := workflowGraph(def)
+	validateGateways(def, stepByID, graph, &errs)
+
+	if len(def.Steps) > 0 {
+		reachable := graph.walk(def.Steps[0].ID, "")
 
 		// Every step in the definition must be reachable
 		for _, s := range def.Steps {
@@ -254,7 +255,7 @@ var validHitPolicies = map[string]bool{
 // DECISION_TABLE step (007 wire format): payload present, at least one rule,
 // step-level nextStep is required and resolves, hitPolicy is recognised,
 // outputs values are well-formed JSON, and no foreign step-type fields
-func validateDecisionTable(s WorkflowStep, stepByID map[string]*WorkflowStep, errs *ValidationErrors) {
+func validateDecisionTable(s WorkflowStep, errs *ValidationErrors) {
 	// V1 — payload present.
 	if s.DecisionTable == nil {
 		*errs = append(*errs, fmt.Sprintf("step %q (DECISION_TABLE): decisionTable payload is required", s.ID))
@@ -278,8 +279,6 @@ func validateDecisionTable(s WorkflowStep, stepByID map[string]*WorkflowStep, er
 	// V3 / V4 — nextStep is required and must resolve.
 	if s.NextStep == "" {
 		*errs = append(*errs, fmt.Sprintf("step %q (DECISION_TABLE): nextStep is required", s.ID))
-	} else {
-		checkRef(s.ID, "nextStep", s.NextStep, stepByID, errs)
 	}
 
 	// V5 / V6 — hitPolicy enum + aggregator-only-on-C check.
@@ -319,36 +318,4 @@ func validateDecisionTable(s WorkflowStep, stepByID map[string]*WorkflowStep, er
 	if len(s.BoundaryEvents) > 0 {
 		*errs = append(*errs, fmt.Sprintf("step %q (DECISION_TABLE): boundaryEvents is not valid on this step type", s.ID))
 	}
-}
-
-// graphWalk performs a DFS from start, marking all reachable step IDs.
-func graphWalk(id string, steps map[string]*WorkflowStep, visited map[string]bool) {
-	if visited[id] {
-		return
-	}
-	visited[id] = true
-	s, ok := steps[id]
-	if !ok {
-		return
-	}
-	if s.NextStep != "" {
-		graphWalk(s.NextStep, steps, visited)
-	}
-	if s.ConditionalNextSteps != nil {
-		for _, t := range s.ConditionalNextSteps.Targets {
-			graphWalk(t, steps, visited)
-		}
-	}
-	for _, t := range s.ParallelNextSteps {
-		graphWalk(t, steps, visited)
-	}
-	if s.JoinStep != "" {
-		graphWalk(s.JoinStep, steps, visited)
-	}
-	for _, be := range s.BoundaryEvents {
-		graphWalk(be.TargetStepId, steps, visited)
-	}
-	// DECISION_TABLE's only outbound edge is the step-level NextStep (already
-	// walked above). Per-rule routing was removed in 007; rules produce
-	// outputs only.
 }

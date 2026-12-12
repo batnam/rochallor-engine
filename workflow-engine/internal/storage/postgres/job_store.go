@@ -145,7 +145,12 @@ func (s *JobStore) CancelLockedJob(ctx context.Context, tx db.Tx, jobID string) 
 }
 
 func (s *JobStore) GetExpiredLeases(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id FROM job WHERE status = 'LOCKED' AND lock_expires_at < now()`)
+	rows, err := s.pool.Query(ctx, `SELECT j.id FROM job j
+ JOIN workflow_instance i ON i.id=j.instance_id
+ JOIN step_execution s ON s.id=j.step_execution_id
+ WHERE j.status='LOCKED' AND j.lock_expires_at < now()
+ AND i.status IN ('ACTIVE','WAITING') AND s.status='RUNNING'
+ AND (SELECT pg_try_advisory_xact_lock($1))`, leaseSweeperLockKey)
 	if err != nil {
 		return nil, fmt.Errorf("get expired leases: %w", err)
 	}
@@ -176,10 +181,13 @@ func (s *JobStore) PollJobs(ctx context.Context, workerID string, jobTypes []str
 			       locked_at = clock_timestamp(),
 			       lock_expires_at = clock_timestamp() + $2 * interval '1 second'
 			WHERE  id IN (
-			    SELECT id FROM job
-			    WHERE  status = 'UNLOCKED' AND job_type = ANY($3)
-			    ORDER  BY created_at
-			    FOR UPDATE SKIP LOCKED
+			    SELECT j.id FROM job j
+			    JOIN workflow_instance i ON i.id=j.instance_id
+			    JOIN step_execution s ON s.id=j.step_execution_id
+			    WHERE j.status='UNLOCKED' AND j.job_type = ANY($3)
+			      AND i.status IN ('ACTIVE','WAITING') AND s.status='RUNNING'
+			    ORDER BY j.created_at
+			    FOR UPDATE OF j SKIP LOCKED
 			    LIMIT  $4
 			)
 			RETURNING id, instance_id, step_execution_id, job_type, status,

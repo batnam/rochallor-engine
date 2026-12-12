@@ -4,7 +4,7 @@ WORKDIR /app
 # Install the exact candidate verified by the external consumer test.
 COPY workflow-sdk-node/artifacts/sdk.tgz workflow-sdk-node/artifacts/SHA256SUMS ./
 RUN sha256sum -c SHA256SUMS
-COPY e2e/workers/node/package.json e2e/workers/node/package-lock.json ./
+COPY e2e/workers/node/package.json e2e/workers/node/package-lock.json workflow-sdk-node/.npmrc ./
 RUN npm ci && npm install --package-lock=false ./sdk.tgz
 
 COPY e2e/workers/node/tsconfig.json .

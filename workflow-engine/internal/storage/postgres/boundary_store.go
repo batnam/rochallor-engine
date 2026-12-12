@@ -27,7 +27,8 @@ func (s *BoundaryStore) ListDueBoundaryEvents(ctx context.Context) ([]boundary.D
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, instance_id, step_execution_id, target_step_id, interrupting
         FROM boundary_event_schedule WHERE fired = false AND fire_at <= now()
-        ORDER BY fire_at, id`)
+        AND (SELECT pg_try_advisory_xact_lock($1))
+        ORDER BY fire_at, id`, timerSweeperLockKey)
 	if err != nil {
 		return nil, fmt.Errorf("fetch due boundary events: %w", err)
 	}
@@ -47,12 +48,13 @@ func (s *BoundaryStore) ListDueBoundaryEvents(ctx context.Context) ([]boundary.D
 func (s *BoundaryStore) DeleteObsoleteBoundaryEvents(ctx context.Context, retention time.Duration) (int64, error) {
 	tag, err := s.pool.Exec(ctx,
 		`DELETE FROM boundary_event_schedule b
-		 WHERE (b.fired = true AND b.fire_at < now() - $1::interval)
+		 WHERE (SELECT pg_try_advisory_xact_lock($2))
+		   AND ((b.fired = true AND b.fire_at < now() - $1::interval)
 		    OR (b.fired = false AND EXISTS (
 		           SELECT 1 FROM step_execution se
 		           WHERE se.id = b.step_execution_id AND se.status <> 'RUNNING'
-		       ))`,
-		retention,
+		       )))`,
+		retention, housekeeperLockKey,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("delete obsolete boundary events: %w", err)

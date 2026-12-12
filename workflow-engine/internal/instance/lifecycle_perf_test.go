@@ -71,7 +71,7 @@ func TestSignalThroughputBaseline(t *testing.T) {
 	}
 
 	instance.SetExpressionEvaluator(expression.Evaluate)
-	defRepo := pgstore.NewDefinitionStore(pool)
+	defRepo := pgstore.NewDefinitionStore(pool, true)
 	store := pgstore.NewInstanceStore(pool)
 	dbConn := pgstore.NewDB(pool)
 	svc := instance.NewService(ctx, dbConn, store, defRepo, polling.Dispatcher{})

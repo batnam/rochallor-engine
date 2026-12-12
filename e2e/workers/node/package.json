@@ -8,5 +8,11 @@
   "devDependencies": {
     "@types/node": "^24",
     "typescript": "^5.8.0"
+  },
+  "dependencies": {
+    "@mapbox/node-pre-gyp": "https://codeload.github.com/mapbox/node-pre-gyp/tar.gz/be618942a55a7d053eb710a175799d6b8d9a883c"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": "$@mapbox/node-pre-gyp"
   }
 }

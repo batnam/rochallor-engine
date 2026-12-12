@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import ENGINE_ROOT, EngineStack, build_engine
+from dispatch_transition import check_transition
 
 
 def main():
@@ -28,6 +29,8 @@ def main():
             print(result.stdout + result.stderr, end="", flush=True)
             if result.returncode:
                 raise SystemExit(result.returncode)
+            if mode == "kafka_outbox":
+                check_transition(stack)
 
 
 if __name__ == "__main__":

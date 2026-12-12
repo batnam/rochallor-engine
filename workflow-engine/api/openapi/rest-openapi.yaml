@@ -64,6 +64,8 @@ paths:
       description: |
         Accepts a single JSON workflow definition. Content-Type MUST be `application/json`.
         Requests with other content types are rejected with HTTP 415.
+        During an upgrade, definitions that need a different condition order from
+        PostgreSQL JSONB return HTTP 409 until WE_ORDERED_BRANCH_WRITES is enabled.
       requestBody:
         required: true
         content:
@@ -435,8 +437,18 @@ paths:
             schema:
               $ref: '#/components/schemas/JobCompletion'
       responses:
+        '200':
+          description: The callback committed a terminal output schema failure. Acknowledge delivery.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome, failureReason]
+                properties:
+                  outcome: { type: string, const: FAILED }
+                  failureReason: { type: string, minLength: 1 }
         '204':
-          description: Acknowledged; instance advances
+          description: Completion accepted or delivery already settled
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -556,6 +568,23 @@ components:
           items:
             $ref: '#/components/schemas/WorkflowStep'
         metadata: { type: object, additionalProperties: true }
+        input_schema: { $ref: '#/components/schemas/VariableSchema' }
+
+    VariableSchema:
+      type: object
+      required: [properties]
+      properties:
+        properties:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: object
+            required: [type]
+            properties:
+              type: { type: string, enum: [string, number, integer, boolean] }
+        required:
+          type: array
+          items: { type: string }
 
     WorkflowStep:
       type: object
@@ -574,6 +603,7 @@ components:
           description: |
             Advisory string. The Engine stores this field but never loads or reflects on it.
         retryCount: { type: integer, minimum: 0 }
+        outputs_schema: { $ref: '#/components/schemas/VariableSchema' }
         conditionalNextSteps:
           type: object
           additionalProperties: { type: string }

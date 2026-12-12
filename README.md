@@ -180,7 +180,7 @@ The engine supports two dispatch models, chosen per deployment via a single envi
 
 > If **either** condition fails, stay on polling. Adding Kafka because it is "more modern" rather than because it solves a measured problem is a net regression for most deployments. The opt-in path exists to unblock a specific scale tier — not to recommend itself over the default.
 
-**You do not need to pick now.** Polling is the default, works forever with no broker, and you can opt in later without an all-or-nothing migration (mode switch + restart, no manual SQL).
+Polling is the default. Before changing dispatch modes, [drain outstanding jobs in the original mode](docs/quickstart-even-driven.md#path-e--roll-back-to-polling) and stop all replicas.
 
 ---
 

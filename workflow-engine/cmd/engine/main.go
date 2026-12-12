@@ -84,6 +84,9 @@ func run() error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
+	if err := postgres.CheckDispatchMode(ctx, pool, cfg.DispatchMode == config.DispatchModeKafkaOutbox); err != nil {
+		return err
+	}
 	dbConn := postgres.NewDB(pool)
 
 	// ── Dispatch runtime (mode switch) ────────────────────────────
@@ -99,7 +102,7 @@ func run() error {
 	case config.DispatchModeKafkaOutbox:
 		// Pre-fetch all registered job types for topic validation.
 		// We use a temporary repository just for this query.
-		jobTypes, err := postgres.NewDefinitionStore(pool).ListAllJobTypes(ctx)
+		jobTypes, err := postgres.NewDefinitionStore(pool, cfg.OrderedBranchWrites).ListAllJobTypes(ctx)
 		if err != nil {
 			return fmt.Errorf("list job types for validation: %w", err)
 		}
@@ -146,15 +149,15 @@ func run() error {
 	instStore := postgres.NewInstanceStore(pool)
 	jobStore := postgres.NewJobStore(pool)
 	bndStore := postgres.NewBoundaryStore(pool)
-	defRepo := postgres.NewDefinitionStore(pool)
+	defRepo := postgres.NewDefinitionStore(pool, cfg.OrderedBranchWrites)
 
 	instSvc := instance.NewService(ctx, dbConn, instStore, defRepo, dispatchRT.Dispatcher())
 
 	// ── Background workers ────────────────────────────────────────────────────
 	instSvc.StartChainWorker(ctx, time.Second)
 	job.StartLeaseSweeper(ctx, dbConn, jobStore, dispatchRT.Dispatcher(), 15*time.Second)
-	boundary.StartTimerSweeper(ctx, dbConn, bndStore, instSvc, 5*time.Second)
-	boundary.StartBoundaryHousekeeper(ctx, dbConn, bndStore, 1*time.Hour, 24*time.Hour)
+	boundary.StartTimerSweeper(ctx, bndStore, instSvc, 5*time.Second)
+	boundary.StartBoundaryHousekeeper(ctx, bndStore, 1*time.Hour, 24*time.Hour)
 	// ── REST server ───────────────────────────────────────────────────────────
 	readiness := rest.NewReadiness(ctx, pool.Ping)
 	restHandler := rest.NewRouter(dbConn, jobStore, defRepo, instSvc, dispatchRT.Dispatcher(), cfg.DispatchMode, readiness)

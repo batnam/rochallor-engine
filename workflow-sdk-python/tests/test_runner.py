@@ -180,9 +180,10 @@ class TestRunnerLoop:
         registry.register("type-a", lambda ctx: None)
         registry.register("type-b", lambda ctx: None)
 
-        runner = _make_runner(client, registry, poll_interval=0.01)
+        runner = _make_runner(client, registry, parallelism=128, poll_interval=0.01)
         runner.run(stop_event=stop)
 
+        assert client.poll_jobs.call_args.kwargs["max_jobs"] == 100
         assert len(polled_types) >= 1
         assert set(polled_types[0]) == {"type-a", "type-b"}
 

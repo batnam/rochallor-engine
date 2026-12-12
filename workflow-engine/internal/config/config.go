@@ -52,6 +52,9 @@ type Config struct {
 	// Environment variable: DB_MIN_CONNS. Default: 0 (pgxpool on-demand).
 	DBMinConns int `yaml:"dbMinConns"`
 
+	// OrderedBranchWrites permits priorities that older replicas cannot read.
+	OrderedBranchWrites bool `yaml:"orderedBranchWrites"`
+
 	// DispatchMode selects how newly created jobs are handed to workers.
 	// "" or "polling" (default): FOR UPDATE SKIP LOCKED claim path.
 	// "kafka_outbox": transactional outbox + Kafka event-driven dispatch.
@@ -215,6 +218,14 @@ func LoadFromPath(path string) (Config, error) {
 			return Config{}, fmt.Errorf("config: DB_MIN_CONNS must be >= 0, got %d", n)
 		}
 		cfg.DBMinConns = n
+	}
+
+	if v := os.Getenv("WE_ORDERED_BRANCH_WRITES"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("config: WE_ORDERED_BRANCH_WRITES must be true/false, got %q", v)
+		}
+		cfg.OrderedBranchWrites = b
 	}
 
 	// Dispatch-mode overrides. Empty env leaves the YAML/default value.

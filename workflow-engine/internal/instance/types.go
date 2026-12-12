@@ -68,17 +68,17 @@ type WorkflowInstance struct {
 // One row per execution attempt; retries and parallel branches each create a new row.
 // Mirrors the step_execution table (data-model §2.3).
 type StepExecution struct {
-	ID              string              `db:"id"`
-	InstanceID      string              `db:"instance_id"`
-	StepID          string              `db:"step_id"`
-	StepType        string              `db:"step_type"`
-	AttemptNumber   int                 `db:"attempt_number"`
-	Status          StepExecutionStatus `db:"status"`
-	StartedAt       time.Time           `db:"started_at"`
-	EndedAt         *time.Time          `db:"ended_at"`
-	InputSnapshot   json.RawMessage     `db:"input_snapshot"`
-	OutputSnapshot  json.RawMessage     `db:"output_snapshot"`
-	FailureReason   *string             `db:"failure_reason"`
+	ID             string              `db:"id" json:"id"`
+	InstanceID     string              `db:"instance_id" json:"instanceId"`
+	StepID         string              `db:"step_id" json:"stepId"`
+	StepType       string              `db:"step_type" json:"stepType"`
+	AttemptNumber  int                 `db:"attempt_number" json:"attemptNumber"`
+	Status         StepExecutionStatus `db:"status" json:"status"`
+	StartedAt      time.Time           `db:"started_at" json:"startedAt"`
+	EndedAt        *time.Time          `db:"ended_at" json:"endedAt,omitempty"`
+	InputSnapshot  json.RawMessage     `db:"input_snapshot" json:"-"`
+	OutputSnapshot json.RawMessage     `db:"output_snapshot" json:"-"`
+	FailureReason  *string             `db:"failure_reason" json:"failureReason,omitempty"`
 }
 
 // Job is a unit of work dispatched to an external SDK worker.

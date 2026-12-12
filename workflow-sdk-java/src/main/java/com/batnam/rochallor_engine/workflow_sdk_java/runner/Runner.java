@@ -133,7 +133,7 @@ public class Runner {
                 List<Job> jobs;
                 long start = System.nanoTime();
                 try (var scope = CallDeadline.within(Duration.ofSeconds(5))) {
-                    jobs = engine.pollJobs(workerId, jobTypes, available, leaseOptions.leaseSeconds());
+                    jobs = engine.pollJobs(workerId, jobTypes, Math.min(100, available), leaseOptions.leaseSeconds());
                 } finally { metrics.pollLatency.record(Duration.ofNanos(System.nanoTime() - start)); }
                 if (!running) break;
                 if (jobs == null || jobs.isEmpty()) {

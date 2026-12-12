@@ -5,15 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"time"
-
-	"github.com/batnam/rochallor-engine/workflow-engine/internal/db"
 )
-
-// timerSweeperLockKey gates the timer sweeper across replicas via a
-// session-level PostgreSQL advisory lock. The literal value matches the
-// pre-refactor postgres.TimerSweeperLockKey so a rolling deploy across
-// multiple replicas does not lose the gate.
-const timerSweeperLockKey int64 = 0x6C756F6E_676C7473 // "luonglts" low bits
 
 // InstanceDispatcher is satisfied by *instance.Service (injected to avoid
 // import cycles between the boundary and instance packages).
@@ -24,7 +16,7 @@ type InstanceDispatcher interface {
 
 // StartTimerSweeper runs a background goroutine that fires due boundary
 // events. It exits when ctx is cancelled.
-func StartTimerSweeper(ctx context.Context, dbConn db.DB, store BoundaryStore, svc InstanceDispatcher, interval time.Duration) {
+func StartTimerSweeper(ctx context.Context, store BoundaryStore, svc InstanceDispatcher, interval time.Duration) {
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -33,23 +25,13 @@ func StartTimerSweeper(ctx context.Context, dbConn db.DB, store BoundaryStore, s
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				sweepTimers(ctx, dbConn, store, svc)
+				sweepTimers(ctx, store, svc)
 			}
 		}
 	}()
 }
 
-func sweepTimers(ctx context.Context, dbConn db.DB, store BoundaryStore, svc InstanceDispatcher) {
-	acquired, release, err := dbConn.TryAcquireAdvisoryLock(ctx, timerSweeperLockKey)
-	if err != nil {
-		slog.Error("timer sweeper: advisory lock acquire failed", "err", err)
-		return
-	}
-	if !acquired {
-		return
-	}
-	defer release()
-
+func sweepTimers(ctx context.Context, store BoundaryStore, svc InstanceDispatcher) {
 	due, err := store.ListDueBoundaryEvents(ctx)
 	if err != nil {
 		slog.Error("timer sweeper: fetch failed", "err", err)

@@ -3,6 +3,7 @@ package rest
 import (
 	"encoding/json"
 	"errors"
+	"github.com/batnam/rochallor-engine/workflow-engine/internal/definition"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -31,7 +32,7 @@ func NewJobHandlers(dbConn db.DB, jobStore job.JobStore, instSvc *instance.Servi
 type pollRequest struct {
 	WorkerID     string   `json:"workerId"`
 	JobTypes     []string `json:"jobTypes"`
-	MaxJobs      int      `json:"maxJobs,omitempty"`
+	MaxJobs      *int     `json:"maxJobs,omitempty"`
 	LeaseSeconds int      `json:"leaseSeconds,omitempty"`
 }
 
@@ -50,9 +51,13 @@ func (h *JobHandlers) Poll(w http.ResponseWriter, r *http.Request) {
 		engineapi.WriteBadRequest(w, "jobTypes must not be empty")
 		return
 	}
-	max := req.MaxJobs
-	if max <= 0 {
-		max = 10
+	max := 1
+	if req.MaxJobs != nil {
+		max = *req.MaxJobs
+	}
+	if max < 1 || max > 100 {
+		engineapi.WriteBadRequest(w, "maxJobs must be between 1 and 100")
+		return
 	}
 
 	jobs, err := job.PollWithLease(r.Context(), h.jobStore, req.WorkerID, req.JobTypes, max, req.LeaseSeconds)
@@ -63,6 +68,9 @@ func (h *JobHandlers) Poll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		engineapi.WriteInternalError(w, err.Error())
 		return
+	}
+	if jobs == nil {
+		jobs = []instance.Job{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
 }
@@ -83,6 +91,12 @@ func (h *JobHandlers) Complete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.instSvc.CompleteJobAndAdvance(r.Context(), id, req.WorkerID, req.Variables); err != nil {
+		// The engine has committed a terminal business failure. Acknowledge the
+		// callback so Kafka consumers can commit this offset.
+		if sv, ok := definition.IsSchemaViolation(err); ok {
+			writeJSON(w, http.StatusOK, map[string]string{"outcome": "FAILED", "failureReason": sv.Error()})
+			return
+		}
 		engineapi.WriteInternalError(w, err.Error())
 		return
 	}

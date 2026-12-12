@@ -119,3 +119,20 @@ func TestRestClientFailJob(t *testing.T) {
 		t.Errorf("fail: %v", err)
 	}
 }
+
+func TestRestPollDefaultOmitsMaxJobs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if _, exists := req["maxJobs"]; exists {
+			t.Errorf("unexpected maxJobs: %v", req)
+		}
+		_, _ = w.Write([]byte(`{"jobs":[]}`))
+	}))
+	defer srv.Close()
+	if _, err := client.NewRest(srv.URL, "w").PollJobs(t.Context(), client.PollJobsRequest{WorkerID: "w", JobTypes: []string{"hello"}}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -21,8 +21,7 @@ type fakeTx struct{}
 func (fakeTx) TxMarker() {}
 
 // mockDB is an in-memory db.DB. RunInTx invokes fn synchronously with a
-// fakeTx and surfaces any error fn returns. TryAcquireAdvisoryLock always
-// succeeds with a no-op release function.
+// fakeTx and surfaces any error fn returns.
 type mockDB struct {
 	txTypes []string
 }
@@ -30,10 +29,6 @@ type mockDB struct {
 func (m *mockDB) RunInTx(ctx context.Context, txType string, fn func(db.Tx) error) error {
 	m.txTypes = append(m.txTypes, txType)
 	return fn(fakeTx{})
-}
-
-func (m *mockDB) TryAcquireAdvisoryLock(ctx context.Context, key int64) (bool, func(), error) {
-	return true, func() {}, nil
 }
 
 // mockStore is an in-memory instance.Store sufficient for the handler unit
@@ -63,7 +58,6 @@ type mockStore struct {
 	completedInstances        []string
 
 	// Configurable return values.
-	branchLeafsCompleted int
 
 	// When set, the next InsertInstance call returns ErrBusinessKeyConflict
 	// (and the flag is cleared). Used by the business-key conflict unit test
@@ -339,10 +333,6 @@ func (m *mockStore) InsertBoundaryEventSchedule(ctx context.Context, _ db.Tx,
 	defer m.mu.Unlock()
 	m.insertedBoundarySchedules = append(m.insertedBoundarySchedules, id)
 	return nil
-}
-
-func (m *mockStore) CountCompletedBranchLeafs(ctx context.Context, _ db.Tx, instanceID string, leafStepIDs []string) (int, error) {
-	return m.branchLeafsCompleted, nil
 }
 
 func (m *mockStore) GetLatestStepExecutionStatus(ctx context.Context, _ db.Tx, instanceID, stepID string) (StepExecutionStatus, error) {

@@ -27,12 +27,10 @@ func NewRest(baseURL, workerID string) *RestClient {
 
 // PollJobs implements EngineClient.
 func (c *RestClient) PollJobs(ctx context.Context, req PollJobsRequest) ([]Job, error) {
-	body, _ := json.Marshal(map[string]any{
-		"workerId":     req.WorkerID,
-		"jobTypes":     req.JobTypes,
-		"maxJobs":      req.MaxJobs,
-		"leaseSeconds": req.LeaseSeconds,
-	})
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := c.post(ctx, "/v1/jobs/poll", body)
 	if err != nil {
 		return nil, err

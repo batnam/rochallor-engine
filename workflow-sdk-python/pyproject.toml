@@ -40,6 +40,8 @@ dev = [
     "pytest-httpx>=0.30",
     "pytest-asyncio>=0.23",
     "mypy>=1.8",
+    "types-grpcio",
+    "types-protobuf",
     "build>=1.0",
 ]
 

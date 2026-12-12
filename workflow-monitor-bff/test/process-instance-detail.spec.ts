@@ -303,6 +303,38 @@ describe("Process Instance detail HTTP seam", () => {
     expect(cancelled.body.executionOverlay.currentTokenStepIds).toEqual([]);
   });
 
+  it("returns author priority for the pinned version and supports older schemas", async () => {
+    if (!app || !postgres) throw new Error("BFF app did not start");
+    const http = request(app.getHttpServer());
+    const path = "/api/v1/process-instances/choice-active";
+    await postgres.query(`
+      INSERT INTO workflow_definition(id,version,name,raw_json,parsed_steps,branch_order)
+      VALUES ('choice',1,'Choice',
+        '{"id":"choice","name":"Choice","steps":[{"id":"decide","type":"DECISION",
+          "conditionalNextSteps":{"#amount >= 1000":"specific","#amount > 0":"fallback"}}]}',
+        '[]','{"decide":["#amount >= 1000","#amount > 0"]}');
+      INSERT INTO workflow_instance(id,definition_id,definition_version,status,current_step_ids,variables)
+      VALUES ('choice-active','choice',1,'ACTIVE','{}','{}')
+    `);
+    const response = await http.get(path).expect(200);
+    expect(
+      Object.keys(response.body.definition.steps[0].conditionalNextSteps),
+    ).toEqual(["#amount >= 1000", "#amount > 0"]);
+    await postgres.query(
+      "ALTER TABLE workflow_definition RENAME COLUMN branch_order TO hidden_order",
+    );
+    try {
+      const legacy = await http.get(path).expect(200);
+      expect(
+        Object.keys(legacy.body.definition.steps[0].conditionalNextSteps),
+      ).toEqual(["#amount > 0", "#amount >= 1000"]);
+    } finally {
+      await postgres.query(
+        "ALTER TABLE workflow_definition RENAME COLUMN hidden_order TO branch_order",
+      );
+    }
+  });
+
   it("does not mix a concurrent engine-style update into one detail response", async () => {
     if (!app || !postgres) {
       throw new Error("BFF app did not start");

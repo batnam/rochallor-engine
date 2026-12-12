@@ -85,6 +85,7 @@ services:
     restart: unless-stopped
     environment:
       WE_POSTGRES_DSN: postgres://workflow:workflow@e2e-postgress:5432/workflow?sslmode=disable
+      WE_ORDERED_BRANCH_WRITES: "true"
       WE_DISPATCH_MODE: "${WE_DISPATCH_MODE:-polling}"
       WE_KAFKA_SEED_BROKERS: e2e-kafka:29092
       WE_KAFKA_TRANSPORT: plaintext

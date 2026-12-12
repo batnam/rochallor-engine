@@ -145,8 +145,20 @@ export class IncidentQueries {
     }
     values.push(limit + 1);
 
+    // On schema 12 a job-type filter can make PostgreSQL compare every
+    // matching job with every failed execution. Compute the latest jobs once
+    // in that case, keeping the type filter outside DISTINCT ON.
     const result = await this.database.query<IncidentRow>(
       `
+      WITH related_job AS ${filters.jobType ? "MATERIALIZED" : ""} (
+        SELECT DISTINCT ON (step_execution_id)
+          id,
+          step_execution_id,
+          job_type,
+          status
+        FROM job
+        ORDER BY step_execution_id, created_at DESC, id DESC
+      )
       SELECT
         execution.id,
         execution.instance_id,
@@ -168,15 +180,7 @@ export class IncidentQueries {
       JOIN workflow_definition AS definition
         ON definition.id = instance.definition_id
        AND definition.version = instance.definition_version
-      LEFT JOIN (
-        SELECT DISTINCT ON (step_execution_id)
-          id,
-          step_execution_id,
-          job_type,
-          status
-        FROM job
-        ORDER BY step_execution_id, created_at DESC, id DESC
-      ) AS related_job
+      LEFT JOIN related_job
         ON related_job.step_execution_id = execution.id
       JOIN LATERAL (
         SELECT id, status, attempt_number FROM step_execution

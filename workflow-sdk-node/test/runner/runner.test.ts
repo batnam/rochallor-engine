@@ -50,7 +50,7 @@ describe('Runner', () => {
     const client = makeFakeClient([[job]])
     registry.register('noop', async () => ({ variablesToSet: { done: true } }))
 
-    const runner = new Runner(client, registry, { workerId: 'w1' })
+    const runner = new Runner(client, registry, { workerId: 'w1', concurrency: 128 })
     const ac = new AbortController()
 
     // Abort after the first batch is processed
@@ -61,6 +61,7 @@ describe('Runner', () => {
     ac.abort()
     await p
 
+    expect(vi.mocked(client.pollJobs).mock.calls[0]![0].maxJobs).toBe(100)
     expect(client.completeJob).toHaveBeenCalledWith(
       'j1', 'w1', { done: true }, expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )

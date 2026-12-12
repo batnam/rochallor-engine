@@ -359,3 +359,16 @@ class TestCompleteUserTask:
         body = json.loads(request.content)
         assert body["completedBy"] == "alice"
         assert body["result"] == {"approved": True}
+
+def test_null_queue(client: RestEngineClient, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(json={"jobs": None})
+    assert client.poll_jobs("worker", ["job"]) == []
+
+
+@pytest.mark.parametrize("payload", [{}, {"jobs": {}}, {"jobs": ["bad"]}, False])
+def test_malformed_queue(client: RestEngineClient, httpx_mock: HTTPXMock, payload: object) -> None:
+    from workflow_sdk.errors import WorkflowSDKError
+
+    httpx_mock.add_response(json=payload)
+    with pytest.raises(WorkflowSDKError):
+        client.poll_jobs("worker", ["job"])

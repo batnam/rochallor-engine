@@ -39,6 +39,7 @@ services:
     restart: unless-stopped
     environment:
       WE_POSTGRES_DSN: postgres://workflow:workflow@postgres:5432/workflow?sslmode=disable
+      WE_ORDERED_BRANCH_WRITES: "true"
       WE_DISPATCH_MODE: "${WE_DISPATCH_MODE:-polling}"
       WE_LOG_LEVEL: info
     ports:

@@ -14,6 +14,23 @@ from workflow_sdk.client.deadline import current_lease_seconds, current_timeout
 from workflow_sdk.errors import EngineClientError, HeartbeatUnsupportedError, LeaseLostError, WorkflowSDKError
 
 
+def _object(value: object) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise WorkflowSDKError("expected a JSON object")
+    return value
+
+
+def _items(value: object, field: str) -> list[dict[str, Any]]:
+    # Older engines also returned bare arrays or null for empty queues.
+    if isinstance(value, dict) and field in value:
+        value = value[field]
+        if value is None:
+            return []
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise WorkflowSDKError(f"invalid {field} response")
+    return value
+
+
 class RestEngineClient:
     """Communicates with the workflow engine over HTTP/JSON (REST).
 
@@ -88,11 +105,11 @@ class RestEngineClient:
         resp = self._post("/v1/definitions", definition)
         if resp.status_code not in (200, 201):
             self._raise_for_status(resp)
-        return resp.json()  # type: ignore[no-any-return]
+        return _object(resp.json())
 
     def get_definition(self, definition_id: str) -> dict[str, Any]:
         """GET /v1/definitions/{id}"""
-        return self._get(f"/v1/definitions/{definition_id}")  # type: ignore[return-value]
+        return _object(self._get(f"/v1/definitions/{definition_id}"))
 
     def list_definitions(
         self,
@@ -104,7 +121,7 @@ class RestEngineClient:
         params: dict[str, Any] = {"page": page, "pageSize": page_size}
         if keyword:
             params["keyword"] = keyword
-        return self._get("/v1/definitions", params=params)  # type: ignore[return-value]
+        return _object(self._get("/v1/definitions", params=params))
 
     # ------------------------------------------------------------------ #
     # Instance operations                                                  #
@@ -129,19 +146,16 @@ class RestEngineClient:
         resp = self._post("/v1/instances", body)
         if resp.status_code not in (200, 201):
             self._raise_for_status(resp)
-        return resp.json()  # type: ignore[no-any-return]
+        return _object(resp.json())
 
     def get_instance(self, instance_id: str) -> dict[str, Any]:
         """GET /v1/instances/{id}"""
-        return self._get(f"/v1/instances/{instance_id}")  # type: ignore[return-value]
+        return _object(self._get(f"/v1/instances/{instance_id}"))
 
     def get_instance_history(self, instance_id: str) -> list[dict[str, Any]]:
         """GET /v1/instances/{id}/history — returns list of step execution summaries."""
         result = self._get(f"/v1/instances/{instance_id}/history")
-        # Engine wraps in {"items": [...]}
-        if isinstance(result, dict) and "items" in result:
-            return result["items"]  # type: ignore[no-any-return]
-        return result  # type: ignore[return-value]  # fallback for direct array
+        return _items(result, "items")
 
     def cancel_instance(self, instance_id: str, reason: str = "") -> dict[str, Any]:
         """POST /v1/instances/{id}/cancel"""
@@ -150,7 +164,7 @@ class RestEngineClient:
             body["reason"] = reason
         resp = self._post(f"/v1/instances/{instance_id}/cancel", body)
         self._raise_for_status(resp)
-        return resp.json()  # type: ignore[no-any-return]
+        return _object(resp.json())
 
     # ------------------------------------------------------------------ #
     # Job operations                                                       #
@@ -173,10 +187,7 @@ class RestEngineClient:
         resp = self._post("/v1/jobs/poll", body)
         self._raise_for_status(resp)
         data = resp.json()
-        # Engine wraps response in {"jobs": [...]}
-        if isinstance(data, dict) and "jobs" in data:
-            return data["jobs"]  # type: ignore[no-any-return]
-        return data  # type: ignore[return-value]  # fallback for direct array
+        return _items(data, "jobs")
 
     def extend_job_lease(self, job_id: str, worker_id: str, lease_seconds: int = 0) -> str:
         response = self._post(f"/v1/jobs/{job_id}/heartbeat", {"workerId": worker_id, "leaseSeconds": lease_seconds})

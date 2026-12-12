@@ -123,6 +123,9 @@ message WorkflowStep {
 
   // Decision
   map<string, string> conditional_next_steps = 20;
+  // Supply every expression exactly once, in first-match order. Legacy
+  // map-only requests use UTF-8 byte length, then bytewise lexical order.
+  repeated string conditional_next_step_order = 21;
 
   // Transformation
   map<string, google.protobuf.Value> transformations = 30;
@@ -364,7 +367,11 @@ message CompleteJobRequest {
   google.protobuf.Struct variables_to_set = 3;
 }
 
-message CompleteJobResponse {}
+message CompleteJobResponse {
+  // Non-empty if the callback committed a terminal output schema failure.
+  // Acknowledge this delivery. Do not retry it as a transport failure.
+  string failure_reason = 1;
+}
 
 message FailJobRequest {
   string job_id = 1;

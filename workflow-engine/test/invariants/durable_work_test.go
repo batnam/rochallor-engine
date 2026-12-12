@@ -110,7 +110,7 @@ func testTimerRecovery(t *testing.T, mode string, interrupting, disconnect bool)
 	fault.armed.Store(true)
 	firstCtx, stopFirst := context.WithCancel(ctx)
 	defer stopFirst()
-	boundary.StartTimerSweeper(firstCtx, gDbConn, pgstore.NewBoundaryStore(gPool), svc, 10*time.Millisecond)
+	boundary.StartTimerSweeper(firstCtx, pgstore.NewBoundaryStore(gPool), svc, 10*time.Millisecond)
 	select {
 	case <-fault.failed:
 	case <-time.After(5 * time.Second):
@@ -128,7 +128,7 @@ func testTimerRecovery(t *testing.T, mode string, interrupting, disconnect bool)
 	restarted := instance.NewService(ctx, gDbConn, pgstore.NewInstanceStore(gPool), gDefRepo, dispatcherForDurability(mode))
 	resumedCtx, stopResumed := context.WithCancel(ctx)
 	defer stopResumed()
-	boundary.StartTimerSweeper(resumedCtx, gDbConn, pgstore.NewBoundaryStore(gPool), restarted, 10*time.Millisecond)
+	boundary.StartTimerSweeper(resumedCtx, pgstore.NewBoundaryStore(gPool), restarted, 10*time.Millisecond)
 	waitFor(t, func() bool {
 		history, err = restarted.GetHistory(ctx, inst.ID)
 		if err != nil {
@@ -767,7 +767,7 @@ func TestTimersProgressWithSmallConnectionPool(t *testing.T) {
 	}
 	defer pool.Close()
 	dbc := timerBarrierDB{DB: pgstore.NewDB(pool), entered: make(chan struct{}, 2), release: make(chan struct{})}
-	svc := instance.NewService(ctx, dbc, pgstore.NewInstanceStore(pool), pgstore.NewDefinitionStore(pool), polling.New().Dispatcher())
+	svc := instance.NewService(ctx, dbc, pgstore.NewInstanceStore(pool), pgstore.NewDefinitionStore(pool, true), polling.New().Dispatcher())
 	errs := make(chan error, 2)
 	for _, timer := range timers {
 		go func() { errs <- svc.FireBoundaryEvent(ctx, timer.ID, timer.InstanceID) }()
@@ -846,5 +846,30 @@ func TestTimerRecoversFromCrashAfterClaimBeforeDispatch(t *testing.T) {
 			}
 			assertDurableDispatchCounts(t, inst.ID, mode, 2)
 		})
+	}
+}
+
+func TestInterruptWaitRecomputesStatus(t *testing.T) {
+	ctx := t.Context()
+	def := timerDefinition(id.New(), true)
+	def.Steps[0].Type = definition.StepTypeWait
+	def.Steps[0].JobType = ""
+	if _, err := gDefRepo.Upload(ctx, def); err != nil {
+		t.Fatal(err)
+	}
+	inst, err := gInstSvc.Start(ctx, def.ID, 0, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := dueTimer(t, inst.ID)
+	if err := gInstSvc.FireBoundaryEvent(ctx, e.ID, inst.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := gInstSvc.Get(ctx, inst.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != instance.InstanceStatusActive {
+		t.Errorf("after interrupt: %s", got.Status)
 	}
 }

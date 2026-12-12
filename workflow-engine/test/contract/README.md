@@ -30,15 +30,15 @@ Each successful response is checked against the status-specific OpenAPI 3.1 sche
 
 T01 has 18 polling and 11 Kafka requests. This is coverage of these flows, not a claim of full API conformance. Lease duration behavior belongs to R14; readiness and heartbeat extend this suite in R10/R15. gRPC behavior is covered by component/E2E gates and gains lease/heartbeat contract cases in those releases.
 
-## Current coverage after R10/R14/R15
+## Current coverage
 
-The cumulative candidate runs **31 polling + 13 Kafka requests**. It adds
-`GET /readyz`, validates default/custom polling expiry and invalid durations,
-and exercises heartbeat acceptance, wrong-owner rejection, invalid duration,
-and terminal-attempt rejection after both complete and fail. Real REST/gRPC
-lease API and PostgreSQL invariant tests additionally verify DB-clock timing,
-concurrent claim, lease loss and lifecycle races. The historical T01 counts
-above describe its baseline-only tooling gate.
+The candidate runs **44 polling and 17 Kafka requests**. It checks readiness,
+invalid references and external JOIN arrivals on upload, history, polling bounds
+and defaults, lease expiry and heartbeat ownership. Ordinary completion returns
+204. Invalid output commits a failure with HTTP 200, `outcome: FAILED` and a
+`failureReason`. Replaying that callback returns 204 with one failed execution
+in history. A separate restart test verifies blocked and drained switches in
+both directions against PostgreSQL and Kafka.
 
 ## Baseline contract decisions
 
@@ -50,4 +50,4 @@ The existing REST representation is authoritative for these documentation correc
 - A job exposes `stepExecutionId`, not a definition `stepId`. The latter is available through execution history, not the polling DTO.
 - Poll validation already returns 400; that response was missing from OpenAPI.
 
-Unverified surfaces remain explicit follow-up coverage: definition/instance list pagination, history, cancel, manual retry, user-task completion and signals. In particular, the legacy history DTO lacks JSON tags (capitalized fields), while OpenAPI describes camelCase; this discrepancy is not fixed or reported conformant by T01. Input bounds/defaults outside the exercised cases, including the old leaseSeconds description, are not behavior guarantees from schema validation. R14 resolves lease semantics.
+The replay still omits list pagination, cancellation, manual retry, user-task completion and signals.
