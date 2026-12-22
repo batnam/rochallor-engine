@@ -1,8 +1,17 @@
 # Java SDK
 
-**Published coordinates**: `io.github.batnam:workflow-sdk-java:1.1.1` ([Maven Central](https://central.sonatype.com/artifact/io.github.batnam/workflow-sdk-java))
+**Published coordinates**: `io.github.batnam:workflow-sdk-java:1.1.3` ([Maven Central](https://central.sonatype.com/artifact/io.github.batnam/workflow-sdk-java))
 
-**Latest release**: [1.1.1](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.1) (2026-10-18).
+**Latest release**: [1.1.3](https://github.com/batnam/rochallor-engine/releases/tag/sdk-java-v1.1.3) (2026-12-22).
+
+## Upgrading from 1.1.2
+
+Update the Maven or Gradle dependency and rebuild your worker so it picks up the
+patched libraries. The Java 21 requirement and public SDK API are unchanged.
+
+- Kafka workers use `kafka-clients` 4.3.2. Check that your [brokers run Kafka 2.1 or later](https://kafka.apache.org/43/getting-started/upgrade/).
+- gRPC now uses `grpc-netty` so Netty can receive security updates independently. If your application manages Netty versions, align all Netty modules with `4.2.22.Final` and check the resolved runtime dependencies.
+- Micrometer 1.17.4 omits LatencyUtils by default. Review any custom [JVM pause detection](https://docs.micrometer.io/micrometer/reference/1.17/concepts.html) before upgrading.
 
 ## Key types
 
@@ -208,7 +217,7 @@ The runner snapshots success variables or failure reason/retryability. Callback 
 
 `stop(timeoutSeconds)` stops polling/retrying, joins the poll thread, then drains handlers within the remaining timeout before interrupting them. Interruption cannot undo arbitrary side effects. Keep handlers shorter than the baseline 30-second lease and use business idempotency keys. Old callbacks after lease replacement do not advance the workflow.
 
-Kafka disables auto-commit and fixes `max.poll.records=1`. Each partition pauses at its outstanding record while a separate virtual thread runs the handler/callback; the consumer keeps polling for group membership. Only acknowledged offsets are committed, explicitly per partition with a 5-second bound. Assignment tokens fence revoked/lost owners; retained pending partitions remain paused after rebalance. Dedup is recorded after callback acknowledgement, and pending outcomes do not expire with the dedup cache. The [Kafka consumer API](https://kafka.apache.org/39/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) describes this poll/pause/commit pattern.
+Kafka disables auto-commit and fixes `max.poll.records=1`. Each partition pauses at its outstanding record while a separate virtual thread runs the handler/callback; the consumer keeps polling for group membership. Only acknowledged offsets are committed, explicitly per partition with a 5-second bound. Assignment tokens fence revoked/lost owners; retained pending partitions remain paused after rebalance. Dedup is recorded after callback acknowledgement, and pending outcomes do not expire with the dedup cache. The [Kafka consumer API](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) describes this poll/pause/commit pattern.
 
 Malformed records/empty IDs, permanent callback rejection and commit errors stop consumption with offsets uncommitted. Valid jobs with bad payloads or missing handlers send a non-retryable failure that must be acknowledged. Logs carry topic/partition/offset and job/dedup IDs. TLS/SASL properties remain configurable; group, deserializers, auto-commit and one-record polling are reserved safety settings. Call `KafkaRunner.close()` on shutdown.
 

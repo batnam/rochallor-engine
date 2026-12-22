@@ -152,6 +152,7 @@ class GrpcEngineClientTest {
         assertThat(req).isNotNull();
         assertThat(req.getJobId()).isEqualTo("j1");
         assertThat(req.getWorkerId()).isEqualTo("w1");
+        assertThat(req.getVariablesToSet().getFieldsOrThrow("result").getStringValue()).isEqualTo("ok");
     }
 
     @Test

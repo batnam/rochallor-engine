@@ -15,7 +15,16 @@ public class ConsumerSmoke {
         };
         HandlerRegistry registry = new HandlerRegistry();
         registry.register("smoke", ctx -> Map.of("ok", true));
-        Metrics metrics = new Metrics(new SimpleMeterRegistry());
+        var meters = new SimpleMeterRegistry();
+        Metrics metrics = new Metrics(meters);
+        metrics.handlerLatency.record(java.time.Duration.ofMillis(1));
+        metrics.jobsCompleted.increment();
+        var pending = meters.get("workflow_sdk_callback_pending").tags("dispatch", "kafka", "callback", "complete").gauge();
+        try (var callback = metrics.callback("kafka", "complete").track()) {
+            if (pending.value() != 1) throw new AssertionError("missing pending callback");
+        }
+        if (pending.value() != 0 || metrics.handlerLatency.count() != 1 || metrics.jobsCompleted.count() != 1)
+            throw new AssertionError("metrics did not record the completed job");
         Runner runner = new Runner("consumer", 1, 10, legacy, registry, metrics);
         runner.start(); runner.stop(1);
         if (runner.failure().isPresent()) throw new AssertionError("legacy client failed");

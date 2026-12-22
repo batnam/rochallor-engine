@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "io.github.batnam"
-version = providers.gradleProperty("version").getOrElse("1.1.1")
+version = providers.gradleProperty("version").getOrElse("1.1.3")
 
 java {
     toolchain {
@@ -21,12 +21,13 @@ java {
 // ──────────────────────────────────────────────────────────────────────────────
 // Dependency versions
 // ──────────────────────────────────────────────────────────────────────────────
-val grpcVersion = "1.75.0"
+val grpcVersion = "1.86.0"
+val nettyVersion = "4.2.22.Final"
 val protobufVersion = "4.30.2"
-val jacksonVersion = "2.18.12"
-val micrometerVersion = "1.15.12"
+val jacksonVersion = "2.23.1"
+val micrometerVersion = "1.17.4"
 val junitVersion = "5.11.4"
-val assertjVersion = "3.27.3"
+val assertjVersion = "3.27.7"
 val mockitoVersion = "5.15.2"
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -60,15 +61,25 @@ repositories {
 dependencies {
     // gRPC
     api("io.grpc:grpc-api:$grpcVersion")
-    implementation("io.grpc:grpc-netty-shaded:$grpcVersion")
     implementation("io.grpc:grpc-protobuf:$grpcVersion")
     implementation("io.grpc:grpc-stub:$grpcVersion")
     compileOnly("org.apache.tomcat:annotations-api:6.0.53") // javax.annotation for generated stubs
 
-    // Protobuf
+    // The shaded transport embeds Netty 4.2.17. Publish patched versions for both Maven and Gradle.
+    runtimeOnly("io.grpc:grpc-netty:$grpcVersion")
+    runtimeOnly("io.netty:netty-codec-http2:$nettyVersion")
+    runtimeOnly("io.netty:netty-handler-proxy:$nettyVersion")
+    runtimeOnly("io.netty:netty-transport-native-unix-common:$nettyVersion")
+
+    // Protobuf and gRPC both request older Guava versions.
     implementation("com.google.protobuf:protobuf-java:$protobufVersion")
-    implementation("org.apache.kafka:kafka-clients:3.9.2")
     implementation("com.google.protobuf:protobuf-java-util:$protobufVersion")
+    implementation("com.google.guava:guava:33.8.0-jre")
+
+    // Kafka includes patched Snappy but still requests older LZ4 and Zstandard.
+    implementation("org.apache.kafka:kafka-clients:4.3.2")
+    runtimeOnly("at.yawk.lz4:lz4-java:1.12.1")
+    runtimeOnly("com.github.luben:zstd-jni:1.6.0-3")
 
     // JSON
     implementation("com.fasterxml.jackson.core:jackson-databind:$jacksonVersion")
@@ -85,7 +96,8 @@ dependencies {
     testImplementation("org.mockito:mockito-junit-jupiter:$mockitoVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("io.grpc:grpc-inprocess:$grpcVersion")
-    testImplementation("com.github.tomakehurst:wiremock-jre8:2.35.2")
+    testImplementation("org.wiremock:wiremock-jetty12:3.13.3")
+    testImplementation("com.github.jknack:handlebars:4.6.1")
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

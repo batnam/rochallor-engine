@@ -119,7 +119,7 @@ npm install rochallor-workflow-sdk-node@1.1.0
 
 ```kotlin
 dependencies {
-    implementation("io.github.batnam:workflow-sdk-java:1.1.1")
+    implementation("io.github.batnam:workflow-sdk-java:1.1.3")
 }
 ```
 
